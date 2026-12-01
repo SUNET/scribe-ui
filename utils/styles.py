@@ -328,6 +328,123 @@ theme_styles = """
         --color-chart-wow-neutral: #b0b0b0;
     }
 
+    /* ── More contrast (the operating system's own setting) ──
+       @media (prefers-contrast: more) is what someone has chosen in macOS,
+       iOS, Windows or Android; nothing in the app asks for it. Text is at
+       least 7:1 and lines, icons and borders at least 4.5:1, on the page and
+       on every surface they are read on (tests/test_prefers_contrast.py
+       measures each pair). Only the tokens that carry text, lines and
+       colours change: the surfaces, the washes and the buttons' fills stay,
+       so nothing moves. After both theme blocks above, same specificity, so
+       these win. */
+    @media (prefers-contrast: more) {
+        .body--light {
+            --color-text-primary: #000000;
+            --color-text-secondary: #111827;
+            --color-text-tertiary: #343b47;
+            --color-text-muted: #404040;
+            --color-text-faint: #4d4d4d;
+            --color-border: #1f2937;
+            --color-border-subtle: #4b5563;
+            --color-text-danger: #8f1919;
+            --color-text-delete: #721c24;
+            --color-status-ok-border: #1b5e20;
+            --color-status-error-border: #8f1919;
+            --color-severity-info-border: #0b3d91;
+            --color-severity-info-icon: #0b3d91;
+            --color-severity-info-link: #0b3d91;
+            --color-severity-maint-border: #8a3b00;
+            --color-severity-maint-icon: #8a3b00;
+            --color-severity-maint-link: #7a2e00;
+            --color-severity-incident-border: #8b0000;
+            --color-severity-incident-icon: #8b0000;
+            --color-severity-incident-link: #7f0000;
+            --color-warning-border: #7c3a00;
+            --color-warning-icon: #92400e;
+            --color-review-accent: #4c2fa6;
+            --color-review-text: #1e1048;
+            --color-edit-accent: #0b5c50;
+            --color-edit-text: #0a2f29;
+            --color-highlight-frame: #5c4700;
+            --color-highlight-text: #000000;
+            --color-comment-line: #7a0d4e;
+            --color-find-line: #1d4e75;
+            --color-help-about-icon: #1e3a8a;
+            --color-help-privacy-icon: #78350f;
+            --color-help-support-icon: #14532d;
+            --color-chart-bar-current: #3730a3;
+            --color-chart-bar-previous: #047857;
+            --color-chart-bar-primary: #082954;
+            --color-chart-bar-secondary: #2e6b32;
+            --color-chart-line-cpu: #1d4ed8;
+            --color-chart-line-memory: #047857;
+            --color-chart-line-gpu: #6d28d9;
+            --color-chart-line-gpu-mem: #92400e;
+            --color-chart-wow-positive: #1b5e20;
+            --color-chart-wow-negative: #8f1919;
+            --color-chart-wow-neutral: #595959;
+            --color-brand-primary: #082954;
+            --color-stats-heading: #000000;
+            --color-stats-text: #1f2937;
+            --color-btn-delete-text: #721c24;
+            --focus-ring-width: 4px;
+        }
+        .body--dark {
+            --color-text-primary: #ffffff;
+            --color-text-secondary: #f3f4f6;
+            --color-text-tertiary: #e0e3e7;
+            --color-text-muted: #d1d5db;
+            --color-text-faint: #c3c8cf;
+            --color-border: #e5e7eb;
+            --color-border-subtle: #b8bec7;
+            --color-text-danger: #ffa8a0;
+            --color-text-delete: #ffb4b4;
+            --color-status-ok-border: #81c784;
+            --color-status-error-border: #ffa8a0;
+            --color-severity-info-border: #90caf9;
+            --color-severity-info-icon: #90caf9;
+            --color-severity-info-link: #90caf9;
+            --color-severity-maint-border: #ffd699;
+            --color-severity-maint-icon: #ffd699;
+            --color-severity-maint-link: #ffd699;
+            --color-severity-incident-border: #ffb3b3;
+            --color-severity-incident-icon: #ffb3b3;
+            --color-severity-incident-link: #ffb3b3;
+            --color-warning-border: #ffd54f;
+            --color-warning-icon: #ffd54f;
+            --color-review-accent: #cfc2ff;
+            --color-review-text: #ffffff;
+            --color-edit-accent: #8fe3d3;
+            --color-edit-text: #ffffff;
+            --color-highlight-frame: #ffe082;
+            --color-highlight-text: #ffffff;
+            --color-comment-line: #ffb3de;
+            --color-find-line: #b3d4f2;
+            --color-help-about-icon: #90caf9;
+            --color-help-privacy-icon: #ffd699;
+            --color-help-support-icon: #a5d6a7;
+            --color-chart-bar-current: #a5b4fc;
+            --color-chart-bar-previous: #6ee7b7;
+            --color-chart-bar-primary: #90caf9;
+            --color-chart-bar-secondary: #81c784;
+            --color-chart-line-cpu: #93c5fd;
+            --color-chart-line-memory: #6ee7b7;
+            --color-chart-line-gpu: #c4b5fd;
+            --color-chart-line-gpu-mem: #fcd34d;
+            --color-chart-wow-positive: #81c784;
+            --color-chart-wow-negative: #ffa8a0;
+            --color-chart-wow-neutral: #d1d5db;
+            --color-brand-primary: #9cc9f0;
+            --color-stats-heading: #ffffff;
+            --color-stats-text: #e0e3e7;
+            --color-btn-delete-text: #ffb4b4;
+            --color-btn-delete-border: var(--color-border-subtle);
+            --color-btn-primary-border: #90caf9;
+            --color-btn-edit-border: #90caf9;
+            --focus-ring-width: 4px;
+        }
+    }
+
     /* ── Dark mode overrides for Quasar components ── */
     .body--dark .q-table,
     .body--dark .q-table__top,
@@ -1078,7 +1195,7 @@ theme_styles = """
             .q-toggle:focus-visible,
             [tabindex]:focus-visible
         ):not([tabindex="-1"]):not(input):not(textarea):not([contenteditable]) {
-            outline: 3px solid var(--color-brand-primary) !important;
+            outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary) !important;
             outline-offset: 2px !important;
         }
     }
@@ -1111,7 +1228,7 @@ theme_styles = """
         body.scribe-user-is-tabbing input:focus-visible,
         body.scribe-user-is-tabbing textarea:focus-visible,
         body.scribe-user-is-tabbing [contenteditable]:focus-visible {
-            outline: 3px solid var(--color-brand-primary) !important;
+            outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary) !important;
             outline-offset: 2px !important;
         }
     }
