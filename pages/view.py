@@ -22,6 +22,7 @@ from uuid import UUID
 from nicegui import app, ui
 from utils.common import get_auth_header, hidden_page_heading, page_init
 from utils.helpers import storage_decrypt
+from utils.page_language import language_tag
 from utils.settings import get_settings
 from utils.srt import SRTEditor
 from utils.styles import default_styles
@@ -191,6 +192,9 @@ def create() -> None:
             return
 
         reader = SRTEditor(uuid, data_format, filename)
+        # None for a language the tag list does not know: no lang is better
+        # than a wrong one. A tag is letters only, so it is safe in a prop.
+        text_language = language_tag(language)
 
         if data_format == "srt":
             reader.parse_srt(data["result"])
@@ -266,7 +270,12 @@ def create() -> None:
 
                         # A label, never ui.html: a caption is somebody's
                         # speech, not markup to trust.
-                        ui.label(caption.text).classes("view-caption-text")
+                        text = ui.label(caption.text).classes("view-caption-text")
+
+                        # In the language it was transcribed in, so a screen
+                        # reader reads it so and not as the page's (3.1.2).
+                        if text_language:
+                            text.props(f"lang={text_language}")
 
         # The switch starts on, so the class it toggles has to start on
         # with it -- the page is drawn before any change event fires.
