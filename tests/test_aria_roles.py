@@ -21,9 +21,13 @@ aria-label only where ARIA allows it (WCAG 4.1.2, F-87).
 An aria-label on a div or span with no role is prohibited: a screen reader
 may ignore it or read it differently. The invisible targets of the skip links
 are such divs; they are given role=group, which allows the label and, unlike
-a region, is not a landmark. aria-multiline is only allowed on a textbox, and
-the editor is deliberately not one (a textbox makes its children
-presentational, which would hide the fields and buttons inside it).
+a region, is not a landmark. aria-multiline is only allowed on a textbox, so
+the editor, a contenteditable that holds many lines, is one: role=textbox with
+aria-multiline. A textbox does not make its children presentational (ARIA
+does that for button, img, slider and the like), so the speaker buttons, time
+fields and the buttons beside a caption, inside it but not editable, stay
+what they are. Checked in Chromium's accessibility tree and with axe; not
+with a screen reader.
 """
 
 import ast
@@ -104,18 +108,35 @@ class TestTheSkipTargets:
 
 
 class TestTheEditor:
-    def test_aria_multiline_is_not_used_without_a_textbox(self):
-        js = (ROOT / "utils" / "transcript_editor.js").read_text()
+    JS = (ROOT / "utils" / "transcript_editor.js").read_text()
 
-        assert "aria-multiline" not in js
-        # Left out on purpose; see the module docstring.
-        assert "role=\"textbox\"" not in js and "role='textbox'" not in js
+    def test_the_editor_is_a_multiline_textbox(self):
+        # aria-multiline is allowed only on a textbox (aria-allowed-attr), and
+        # a contenteditable with no role is a bare generic with a name, which
+        # ARIA does not allow either.
+        start = self.JS.index('class="transcript-body"')
+        body = self.JS[start : self.JS.index("ref=\"body\"", start)]
+
+        assert 'contenteditable="true"' in body
+        assert 'role="textbox"' in body
+        assert 'aria-multiline="true"' in body
+
+    def test_it_is_the_only_textbox_around_the_text(self):
+        # The controls inside it keep their own roles and are not made part
+        # of the text: they are contenteditable="false" and are not textboxes.
+        assert self.JS.count('role="textbox"') == 1
+        assert self.JS.count('aria-multiline="true"') == 1
+
+    def test_the_controls_inside_it_keep_their_roles_and_names(self):
+        assert ":aria-label=\"'Speaker: ' + block.speaker + '. Activate to change.'\"" in self.JS
+        for name in ("Split caption", "Merge with next caption", "Add caption after", "Delete caption", "Start time", "End time"):
+            assert f'aria-label="{name}"' in self.JS, name
+        assert self.JS.count('role="button"') >= 6
 
     def test_the_editor_keeps_its_name_and_its_keys(self):
-        js = (ROOT / "utils" / "transcript_editor.js").read_text()
-
-        assert ":aria-label=\"subtitleMode ? 'Captions' : 'Transcript'\"" in js
-        assert 'aria-describedby="transcript-editor-keys"' in js
+        assert ":aria-label=\"subtitleMode ? 'Captions' : 'Transcript'\"" in self.JS
+        assert 'aria-describedby="transcript-editor-keys"' in self.JS
+        assert 'aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' in self.JS
 
 
 class TestTheHeadingsThatStartEmpty:

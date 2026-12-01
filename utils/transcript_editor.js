@@ -39,6 +39,8 @@ export default {
       <div
         class="transcript-body"
         contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
         spellcheck="false"
         :aria-label="subtitleMode ? 'Captions' : 'Transcript'"
         aria-describedby="transcript-editor-keys"
