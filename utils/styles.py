@@ -62,6 +62,13 @@ theme_styles = """
            others). #5f5f5f clears all three with room: 6.39:1, 5.8:1,
            5.3:1. */
         --color-text-muted: #5f5f5f;
+        /* One step quieter than muted, and still readable: the lightest
+           grey that clears 4.5:1 on the white page is #767676 (4.54:1).
+           For what should sit back from the text and the timing -- the
+           caption numbers -- where opacity: 0.7 on muted had made them
+           3.23:1 (1.4.3). Opacity lowers the contrast of whatever it is on,
+           so a quieter text is a colour of its own, never a transparency. */
+        --color-text-faint: #767676;
         --color-text-on-brand: #ffffff;
 
         /* A grey rule, not a black one. Pure black borders drew every button
@@ -221,6 +228,8 @@ theme_styles = """
         --color-text-secondary: #c7ccd3;
         --color-text-tertiary: #a7aeb8;
         --color-text-muted: #9aa1ab;
+        /* Quieter than muted: 6.60:1 on the page, 5.58:1 on the surface. */
+        --color-text-faint: #8a919b;
         --color-text-on-brand: #ffffff;
 
         /* #3a3f47/#2c3038 measured 1.98:1 and 1.34:1 against the dark
@@ -3512,8 +3521,7 @@ theme_styles = """
            with -- the two are read together and stay the same size. */
         font-size: 0.8625rem;
         line-height: 1;
-        color: var(--color-text-muted);
-        opacity: 0.7;
+        color: var(--color-text-faint);
         /* Renumbering runs through this column as captions are split and
            merged, so the figures keep one width rather than shifting the
            margin as they change. */
