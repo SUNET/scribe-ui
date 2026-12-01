@@ -18,6 +18,7 @@
 """The export dialog's preview (WCAG 2.1.1): a scrolling region a keyboard can reach."""
 
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXPORT = (ROOT / "utils" / "srt_export.py").read_text()
@@ -49,7 +50,10 @@ class TestThePreviewCanBeScrolledFromTheKeyboard:
         rule = STYLES[STYLES.index("[tabindex]:focus-visible") :][:200]
 
         assert ':not([tabindex="-1"])' in rule
-        assert "outline: 3px solid var(--color-brand-primary) !important;" in rule
+        # 3px, or the width a stylesheet sets for more contrast (--focus-ring-width).
+        assert re.search(
+            r"outline: (3px|var\(--focus-ring-width, 3px\)) solid var\(--color-brand-primary\) !important;", rule
+        )
 
     def test_nothing_in_it_is_a_second_stop(self):
         # Only the card: the text inside is not focusable on its own.
