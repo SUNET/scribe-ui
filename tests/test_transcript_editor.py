@@ -2929,8 +2929,12 @@ def navigation(noun: str, timeline: bool = False) -> list:
     return [
         (f"Previous / next {noun}", "Alt/⌥ + ↑ / ↓"),
         (jump, "Ctrl/⌘ + G"),
-    ] + (TIMELINE_KEYS if timeline else [])
+    ] + ([TIMELINE_FOCUS_KEY] + TIMELINE_KEYS if timeline else [])
 
+
+# The key that puts focus on the strip from anywhere, ahead of the keys that
+# work once it has focus.
+TIMELINE_FOCUS_KEY = ("Move focus to the Timeline", "Ctrl + Shift + L")
 
 TIMELINE_KEYS = [
     ("Timeline, when focused: move playhead a little", "← / →"),
