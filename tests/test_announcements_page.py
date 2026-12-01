@@ -18,6 +18,7 @@
 """The announcements page (pages/admin/announcements.py): laid out and named like the rules page."""
 
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = (ROOT / "pages" / "admin" / "announcements.py").read_text()
@@ -172,7 +173,22 @@ class TestTheDialog:
 
     def test_the_calendar_does_not_throw_away_a_time(self):
         assert "merge_date(field.value, e.value)" in SOURCE
-        assert "display_when(value)" in SOURCE
+        assert "display_when(value, end=end)" in SOURCE
+
+    def test_the_end_field_knows_it_is_an_end(self):
+        # A date with no time means the end of the day there, and the start
+        # of the day in the start field.
+        assert 'ann.get("ends_at"), "Choose end date", end=True' in SOURCE
+        assert 'ann.get("starts_at"), "Choose start date"' in SOURCE and "end=True" not in SOURCE.split('"Choose start date"')[1].split(")")[0]
+
+    def test_the_page_and_its_help_say_what_a_date_with_no_time_means(self):
+        # The literals are written across lines; read them as one.
+        text = re.sub(r'"\s*\n\s*"', "", SOURCE)
+
+        assert "A start with no time begins at the start of that day" in text
+        assert "an end with no time ends at the end of it" in text
+        assert "DATES_NOTE" in self.DIALOG
+        assert "With no time, a start begins at the start of that day and an end ends at the end of it" in text
 
     def test_preview_needs_only_a_message(self):
         preview = self.DIALOG[self.DIALOG.index("def preview()") : self.DIALOG.index("def save()")]

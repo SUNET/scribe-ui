@@ -49,9 +49,19 @@ _WHEN = re.compile(
 WHEN_ERROR = "Enter a date as YYYY-MM-DD, or a date and time as YYYY-MM-DD HH:MM."
 
 
-def normalise_when(value) -> str:
+# What a date with no time means, as the time the backend is sent: a start
+# is the start of that day (the backend reads a bare date as midnight), an
+# end is the end of it. Someone who writes an end date means "through that
+# day"; sent as it stood it would end before the day began.
+END_OF_DAY = "23:59:59"
+
+
+def normalise_when(value, end: bool = False) -> str:
     """
     A start or end as the backend takes it; "" for none.
+
+    A date with no time is the start of that day, or for an `end` the end of
+    it (END_OF_DAY). A time that was written is kept as it was.
 
     Raises ValueError for anything that is not a real date (and time).
     """
@@ -67,7 +77,11 @@ def normalise_when(value) -> str:
         raise ValueError(text)
 
     day, clock, seconds = match.groups()
-    out = day if clock is None else f"{day} {clock}" + (f":{seconds}" if seconds else "")
+
+    if clock is None:
+        out = f"{day} {END_OF_DAY}" if end else day
+    else:
+        out = f"{day} {clock}" + (f":{seconds}" if seconds else "")
 
     # Rejects 2026-02-30 and 25:00; the pattern only checks the shape.
     datetime.fromisoformat(out)
@@ -75,11 +89,15 @@ def normalise_when(value) -> str:
     return out
 
 
-def display_when(value) -> str:
+def display_when(value, end: bool = False) -> str:
     """
-    A stored start or end as it is written into a field: the date alone when
-    it is midnight, no seconds when there are none -- so saving a window
-    that was not touched sends back the time it had.
+    A stored start or end as it is written into a field, so that saving a
+    window that was not touched sends back the time it had.
+
+    A start is the date alone when it is midnight. An end is the date alone
+    when it is the end of the day, which is what a date alone means for an
+    end (normalise_when); an end at midnight keeps its time, since written
+    as a date it would be saved a day later. No seconds when there are none.
     """
 
     if not isinstance(value, str) or not value.strip():
@@ -91,11 +109,15 @@ def display_when(value) -> str:
         return value.strip()
 
     if " " not in text:
-        return text
+        # A date with no time is midnight to the backend, whichever it is.
+        return f"{text} 00:00" if end else text
 
     day, clock = text.split(" ")
 
-    if clock in ("00:00", "00:00:00"):
+    if end and clock == END_OF_DAY:
+        return day
+
+    if not end and clock in ("00:00", "00:00:00"):
         return day
 
     if len(clock) == 8 and clock.endswith(":00"):
@@ -160,7 +182,7 @@ def check_form(message, starts, ends) -> tuple[dict, dict]:
 
     for key, field, value in (("starts", "starts_at", starts), ("ends", "ends_at", ends)):
         try:
-            clean[field] = normalise_when(value)
+            clean[field] = normalise_when(value, end=key == "ends")
         except ValueError:
             errors[key] = WHEN_ERROR
         else:
@@ -190,7 +212,7 @@ def prepare_row(ann: dict) -> dict:
     row["starts_at"] = ann.get("starts_at") or ""
     row["ends_at"] = ann.get("ends_at") or ""
     row["starts_label"] = display_when(row["starts_at"]) or "Immediately"
-    row["ends_label"] = display_when(row["ends_at"]) or "No end"
+    row["ends_label"] = display_when(row["ends_at"], end=True) or "No end"
     row["enabled"] = bool(ann.get("enabled", True))
     row["enabled_label"] = "Yes" if row["enabled"] else "No"
     row["created_by_label"] = ann.get("created_by") or "Unknown"

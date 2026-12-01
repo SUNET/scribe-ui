@@ -54,6 +54,13 @@ PAGE_URL = "/admin/announcements"
 # What a date field says about itself, under it.
 WHEN_HINT = "YYYY-MM-DD or YYYY-MM-DD HH:MM"
 
+# Under the two date fields: what a date with no time means.
+DATES_NOTE = (
+    "Leave dates empty for no time restriction. A start with no time begins "
+    "at the start of that day, an end with no time ends at the end of it. "
+    "All times are in server time."
+)
+
 
 def _show_error(field, text: str | None) -> None:
     """
@@ -104,7 +111,7 @@ def _announcement_preview_dialog(message: str, severity: str = "info") -> None:
         preview_dialog.open()
 
 
-def _date_field(label: str, value, calendar_label: str):
+def _date_field(label: str, value, calendar_label: str, end: bool = False):
     """
     An input for a start or end, with a calendar to pick the day from.
 
@@ -114,7 +121,7 @@ def _date_field(label: str, value, calendar_label: str):
     """
 
     field = (
-        ui.input(label, value=display_when(value))
+        ui.input(label, value=display_when(value, end=end))
         .classes("flex-1")
         .props(f'outlined clearable hint="{WHEN_HINT}"')
     )
@@ -183,11 +190,11 @@ def _announcement_dialog(ann: dict | None = None) -> None:
                     "Start date/time (optional)", ann.get("starts_at"), "Choose start date"
                 )
                 ends_input = _date_field(
-                    "End date/time (optional)", ann.get("ends_at"), "Choose end date"
+                    "End date/time (optional)", ann.get("ends_at"), "Choose end date", end=True
                 )
 
             ui.label(
-                "Leave dates empty for no time restriction. All times are in server time."
+                DATES_NOTE
             ).classes("text-body2 text-theme-muted")
 
             enabled_switch = ui.switch("Enabled", value=ann.get("enabled", True))
@@ -360,7 +367,9 @@ def _show_announcements_help() -> None:
                     "Start and end are optional: with no start the banner shows "
                     "at once, with no end it shows until it is disabled or "
                     "deleted. Write a date as YYYY-MM-DD, or a date and time as "
-                    "YYYY-MM-DD HH:MM. All times are in server time."
+                    "YYYY-MM-DD HH:MM. With no time, a start begins at the start of "
+                    "that day and an end ends at the end of it. All times are in "
+                    "server time."
                 ).classes("text-body2 text-theme-secondary")
 
             with ui.column().classes("gap-1"):

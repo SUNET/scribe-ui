@@ -20,6 +20,7 @@
 import pytest
 
 from utils.announcement_form import (
+    END_OF_DAY,
     NO_TEXT,
     SHORT,
     WHEN_ERROR,
@@ -96,6 +97,60 @@ class TestWhen:
 
         assert datetime.fromisoformat(sent) == datetime.fromisoformat(stored)
 
+    def test_a_start_with_no_time_is_the_start_of_the_day(self):
+        assert normalise_when("2026-12-01") == "2026-12-01"
+        assert normalise_when("2026-12-01", end=False) == "2026-12-01"
+
+    def test_an_end_with_no_time_is_the_end_of_the_day(self):
+        # The backend reads a bare date as midnight, which for an end would
+        # be before the day began: "ends 5 December" means through the 5th.
+        assert END_OF_DAY == "23:59:59"
+        assert normalise_when("2026-12-05", end=True) == "2026-12-05 23:59:59"
+        assert normalise_when("  2026-12-05  ", end=True) == "2026-12-05 23:59:59"
+
+    @pytest.mark.parametrize("typed", ["2026-12-05 00:00", "2026-12-05 14:00", "2026-12-05 14:00:30", "2026-12-05T08:30"])
+    def test_an_end_with_a_time_keeps_it(self, typed):
+        assert normalise_when(typed, end=True) == normalise_when(typed)
+
+    def test_no_end_is_still_no_end(self):
+        assert normalise_when("", end=True) == "" and normalise_when(None, end=True) == ""
+
+    @pytest.mark.parametrize("typed", ["tomorrow", "2026-02-30", "2026-12-01 25:00"])
+    def test_an_end_that_is_not_a_date_is_still_refused(self, typed):
+        with pytest.raises(ValueError):
+            normalise_when(typed, end=True)
+
+    @pytest.mark.parametrize(
+        "stored, shown",
+        [
+            ("2026-12-01 23:59:59", "2026-12-01"),
+            ("2026-12-01T23:59:59", "2026-12-01"),
+            ("2026-12-01 14:00:00", "2026-12-01 14:00"),
+            ("2026-12-01 14:05:09", "2026-12-01 14:05:09"),
+            # Midnight, from a date with no time before this: shown as what
+            # it is, since a date alone would be saved as the end of the day.
+            ("2026-12-01 00:00:00", "2026-12-01 00:00"),
+            ("2026-12-01", "2026-12-01 00:00"),
+            (None, ""),
+            ("", ""),
+        ],
+    )
+    def test_a_stored_end_as_it_is_written_in_a_field(self, stored, shown):
+        assert display_when(stored, end=True) == shown
+
+    @pytest.mark.parametrize(
+        "stored",
+        ["2026-12-01 23:59:59", "2026-12-01 14:00:00", "2026-12-01 00:00:00", "2026-12-01", "2026-12-01 23:59:00"],
+    )
+    def test_saving_an_end_that_was_not_touched_keeps_it(self, stored):
+        # Whatever the backend holds, what the field shows is what is sent
+        # back: an end a person never changed does not move by a day.
+        from datetime import datetime
+
+        sent = normalise_when(display_when(stored, end=True), end=True)
+
+        assert datetime.fromisoformat(sent) == datetime.fromisoformat(stored)
+
     def test_the_calendar_shows_the_date_of_what_is_typed(self):
         assert date_part("2026-12-01 14:00") == "2026-12-01"
         assert date_part("2026-12-01") == "2026-12-01"
@@ -163,8 +218,24 @@ class TestCheckForm:
 
     def test_the_end_must_be_after_the_start(self):
         assert check_form("Hello", "2026-12-02", "2026-12-01")[1] == {"ends": "The end must be after the start."}
-        assert check_form("Hello", "2026-12-01", "2026-12-01")[1] == {"ends": "The end must be after the start."}
         assert check_form("Hello", "2026-12-01 08:00", "2026-12-01 09:00")[1] == {}
+        assert check_form("Hello", "2026-12-01 09:00", "2026-12-01 09:00")[1] == {"ends": "The end must be after the start."}
+        assert check_form("Hello", "2026-12-01", "2026-12-01 00:00")[1] == {"ends": "The end must be after the start."}
+
+    def test_one_whole_day_is_a_start_and_an_end_on_the_same_date(self):
+        clean, errors = check_form("Hello", "2026-12-01", "2026-12-01")
+
+        assert errors == {}
+        assert clean["starts_at"] == "2026-12-01"
+        assert clean["ends_at"] == "2026-12-01 23:59:59"
+
+    def test_an_end_date_runs_through_that_day(self):
+        clean, errors = check_form("Hello", "2026-12-01", "2026-12-05")
+
+        assert errors == {} and clean["ends_at"] == "2026-12-05 23:59:59"
+
+    def test_a_start_after_the_end_date_is_still_refused(self):
+        assert check_form("Hello", "2026-12-06", "2026-12-05")[1] == {"ends": "The end must be after the start."}
 
     def test_one_end_alone_is_never_out_of_order(self):
         assert check_form("Hello", "", "2020-01-01")[1] == {}
@@ -197,6 +268,15 @@ class TestPrepareRow:
         ann.update(over)
 
         return prepare_row(ann)
+
+    def test_an_end_of_the_day_shows_as_the_date(self):
+        row = self.row(ends_at="2026-12-05 23:59:59")
+
+        assert row["ends_label"] == "2026-12-05"
+        assert row["ends_at"] == "2026-12-05 23:59:59"
+
+    def test_an_end_at_midnight_shows_its_time(self):
+        assert self.row(ends_at="2026-12-05 00:00:00")["ends_label"] == "2026-12-05 00:00"
 
     def test_the_message_as_words(self):
         row = self.row()
