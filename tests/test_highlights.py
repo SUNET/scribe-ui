@@ -1024,8 +1024,9 @@ class TestTheStyles:
         css = self.css()
 
         assert css.count("--color-highlight-bg:") == 2
-        assert css.count("--color-highlight-frame:") == 2
-        assert css.count("--color-highlight-text:") == 2
+        # The frame and the text are set again under prefers-contrast: more.
+        assert css.count("--color-highlight-frame:") == 4
+        assert css.count("--color-highlight-text:") == 4
 
     def test_it_does_not_pad_the_text_sideways(self):
         assert "padding: 1px 0;" in self.rule("    .highlight-word {")
