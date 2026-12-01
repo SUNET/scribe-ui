@@ -25,6 +25,7 @@ from nicegui import background_tasks, ui, app
 from starlette.formparsers import MultiPartParser
 from typing import Callable, Optional
 from utils.settings import get_settings
+from utils.announcement_html import safe_message
 from utils.cookies import acknowledge_cookie_notice, is_cookie_notice_acknowledged
 from utils.token import (
     get_auth_header,
@@ -350,6 +351,10 @@ def _show_announcement_banners(user_data: dict | None) -> None:
             f"<style>:root {{ --banner-offset: {visible_count * 40}px; }}</style>"
         )
 
+    # The message is written by an administrator and shown to everyone, so
+    # it is reduced to text and links when it is drawn
+    # (utils/announcement_html.py); messages stored before that were never
+    # reduced.
     # JS to fix link attributes (target, rel) for all banner links
     ui.add_head_html(
         "<script>"
@@ -395,7 +400,7 @@ def _show_announcement_banners(user_data: dict | None) -> None:
                 ui.icon(style["icon"], size="sm").style(
                     f"color: {style['icon_color']};"
                 )
-                ui.html(announcement.get("message", ""), sanitize=False).style(
+                ui.html(announcement.get("message", ""), sanitize=safe_message).style(
                     "color: var(--color-text-primary); font-size: 0.95rem;"
                 )
 
