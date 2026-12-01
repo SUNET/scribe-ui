@@ -1219,7 +1219,14 @@ class ExportMixin:
                                 ui.label("Preview").classes(
                                     "text-subtitle1 font-semibold mb-2"
                                 ).props("role=heading aria-level=3")
-                            with ui.card().classes("w-full bg-gray-900 p-4").style(
+                            # The preview scrolls, so it takes focus: without
+                            # a tabindex a keyboard cannot reach what is below
+                            # the first lines (2.1.1). A region with a name, so
+                            # a screen reader says what has been tabbed to; the
+                            # focus ring is the page's own, for any [tabindex].
+                            with ui.card().classes("w-full bg-gray-900 p-4").props(
+                                'role=region tabindex=0 aria-label="Export preview"'
+                            ).style(
                                 "height: 550px; overflow-y: auto;"
                             ):
                                 prev = (
