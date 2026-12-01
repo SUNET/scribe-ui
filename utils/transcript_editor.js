@@ -41,7 +41,6 @@ export default {
         contenteditable="true"
         spellcheck="false"
         :aria-label="subtitleMode ? 'Captions' : 'Transcript'"
-        aria-multiline="true"
         aria-describedby="transcript-editor-keys"
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         @input="onInput"
