@@ -206,10 +206,12 @@ export default {
                   @click.stop="$emit('deleteblock', { id: block.id })"
                 ><q-icon name="delete_outline" size="16px" /><q-tooltip>Delete caption</q-tooltip></div></div></div><div
               class="transcript-text"
+              :lang="textLanguage || null"
               :data-id="block.id"
             ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div><div
             v-else
             class="transcript-text"
+            :lang="textLanguage || null"
             :data-id="block.id"
           ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div></template></div>
 
@@ -294,6 +296,11 @@ export default {
   `,
   props: {
     blocks: { type: Array, default: () => [] },
+    // The language the text is written in, as a BCP 47 tag ("sv"), put on
+    // each caption's text and nothing else: the speaker names, times and
+    // controls around it are the interface's, in English (3.1.2). Empty when
+    // the job's language is not known, which leaves the page's own.
+    textLanguage: { type: String, default: "" },
     activeId: { type: Number, default: -1 },
     // The caption whose validation issue the panel under the video is
     // showing (utils/validation_panel.py); -1 when none is.
