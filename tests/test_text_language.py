@@ -167,3 +167,19 @@ class TestTheCommentsPanelsQuote:
     def test_the_quote_is_set_as_text(self):
         assert 'self.words_quote.set_text(f"“{quote_of(caption.text[start:end])}”")' in self.PANEL
         assert "words_button.set_text" not in self.PANEL
+
+
+class TestTheExportPreview:
+    EXPORT = (ROOT / "utils" / "srt_export.py").read_text()
+
+    def test_the_preview_has_the_captions_language(self):
+        assert "preview_language = language_tag(self.language)" in self.EXPORT
+        assert 'prev.props(f"lang={preview_language}")' in self.EXPORT
+
+    def test_only_when_the_language_is_known(self):
+        at = self.EXPORT.index("preview_language = language_tag(self.language)")
+
+        assert "if preview_language:" in self.EXPORT[at : at + 120]
+
+    def test_an_error_in_it_is_the_interfaces_own_english(self):
+        assert "<span lang='en-US' style='color:#f88'>" in self.EXPORT
