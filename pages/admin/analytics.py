@@ -38,6 +38,7 @@ from utils import activity
 from utils.bar_chart import NBSP, amount, day_label, figure, stacked_chart
 from utils.chart_tables import chart_section, head_html, heat_table, phrased, shown_table, summary_cards
 from utils.common import page_init
+from utils.settings import get_settings
 from utils.styles import default_styles
 
 
@@ -201,7 +202,7 @@ async def analytics() -> None:
         with ui.element("div").classes("chart-container"):
             matrix = activity.heat(data["heatmap"], offset)
             hours = [f"{hour:02d}" for hour in range(24)]
-            heading("When it is used")
+            heading(f"When {get_settings().SERVICE_NAME} is used")
 
             if any(any(row) for row in matrix):
                 day_at = max(range(7), key=lambda d: sum(matrix[d]))
