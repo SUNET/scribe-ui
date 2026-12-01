@@ -49,7 +49,10 @@ def contrast(first: str, second: str) -> float:
 def tokens(name: str) -> dict:
     """The token's value in the light theme and in the dark one."""
 
-    found = re.findall(rf"{re.escape(name)}: (#[0-9a-f]{{6}});", STYLES)
+    # The two themes' own blocks: what comes before any media query that
+    # raises the contrast further (@media (prefers-contrast: more) sets the
+    # text tokens again, and is measured in tests/test_prefers_contrast.py).
+    found = re.findall(rf"{re.escape(name)}: (#[0-9a-f]{{6}});", STYLES.split("@media (prefers-contrast: more)")[0])
 
     assert len(found) == 2, (name, found)
 
