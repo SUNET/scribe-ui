@@ -145,3 +145,25 @@ class TestTheOverlayIsNotReadAsText:
         draw = EDITOR_PY[EDITOR_PY.index("def draw_overlay") :][:1800]
 
         assert "lang" not in draw.replace("language", "").replace("lang-", "")
+
+
+class TestTheCommentsPanelsQuote:
+    PANEL = (ROOT / "utils" / "comments_panel.py").read_text()
+
+    def test_the_button_is_named_by_its_text_not_by_an_aria_label(self):
+        # An aria-label has one language; the words are in the
+        # transcript's and "Go to the words" is the interface's.
+        assert "aria-label=\"Go to the words" not in self.PANEL
+        assert 'TextElement(tag="span", text="Go to the words: ").classes("sr-only")' in self.PANEL
+        assert 'self.words_quote = TextElement(tag="span", text="")' in self.PANEL
+
+    def test_the_quote_has_the_language_and_the_prefix_does_not(self):
+        assert "language = language_tag(self.editor.language)" in self.PANEL
+        assert 'self.words_quote.props(f"lang={language}")' in self.PANEL
+        assert "if language:" in self.PANEL
+        prefix = self.PANEL[self.PANEL.index("Go to the words: ") :][:80]
+        assert "lang" not in prefix
+
+    def test_the_quote_is_set_as_text(self):
+        assert 'self.words_quote.set_text(f"“{quote_of(caption.text[start:end])}”")' in self.PANEL
+        assert "words_button.set_text" not in self.PANEL
