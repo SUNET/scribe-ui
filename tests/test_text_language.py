@@ -122,3 +122,26 @@ class TestTheViewersText:
     def test_the_speaker_and_the_time_are_not_marked(self):
         assert 'ui.label(caption.speaker).classes("view-caption-meta")' in VIEW
         assert 'view-caption-meta").props' not in VIEW
+
+
+class TestTheOverlayIsNotReadAsText:
+    SRT = (ROOT / "pages" / "srt.py").read_text()
+
+    def test_the_caption_over_the_video_is_hidden_from_a_screen_reader(self):
+        # It repeats the caption the editor holds, which is what is read; so
+        # it needs no lang of its own either.
+        start = self.SRT.index('.classes("video-subtitle-overlay")')
+        around = self.SRT[start - 200 : start + 120]
+
+        assert '.props(\'aria-hidden="true"\')' in around
+
+    def test_it_is_not_a_live_region_either(self):
+        start = self.SRT.index('.classes("video-subtitle-overlay")')
+
+        assert "aria-live" not in self.SRT[start - 200 : start + 400]
+        assert "aria-live" not in EDITOR_PY[EDITOR_PY.index("def draw_overlay") :][:1500]
+
+    def test_its_lines_carry_no_language(self):
+        draw = EDITOR_PY[EDITOR_PY.index("def draw_overlay") :][:1800]
+
+        assert "lang" not in draw.replace("language", "").replace("lang-", "")
