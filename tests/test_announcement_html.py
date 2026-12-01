@@ -90,6 +90,24 @@ class TestWhatIsKept:
     def test_a_link_left_open_is_shut(self):
         assert safe_message('go <a href="https://ok.example">here') == 'go <a href="https://ok.example">here</a>'
 
+    def test_a_link_inside_a_link_ends_the_first_where_the_second_begins(self):
+        # What a browser makes of it, so what is saved is what is drawn.
+        out = safe_message(
+            '<a href="https://a.example">one<a href="https://b.example">two</a>three</a>four'
+        )
+
+        assert out == (
+            '<a href="https://a.example">one</a>'
+            '<a href="https://b.example">two</a>threefour'
+        )
+        assert safe_message(out) == out
+        assert out.count("<a ") == out.count("</a>")
+
+    def test_a_link_that_is_not_one_inside_a_link_changes_nothing(self):
+        out = safe_message('<a href="https://a.example">one<a href="javascript:x">two</a>three</a>')
+
+        assert out == '<a href="https://a.example">one</a>twothree'
+
     def test_what_is_not_text_gives_nothing(self):
         for value in (None, 3, [], {}):
             assert safe_message(value) == "" and plain_text(value) == ""

@@ -79,6 +79,12 @@ class _Reducer(HTMLParser):
         if tag != "a":
             return
 
+        # A browser ends a link where the next one begins, and the markup
+        # saved should read the way it will be drawn.
+        if self.open_links and self.open_links[-1]:
+            self.out.append("</a>")
+            self.open_links[-1] = False
+
         href = safe_href(dict(attrs).get("href")) if self.links else None
         self.open_links.append(href is not None)
 
