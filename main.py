@@ -453,6 +453,12 @@ ui.run(
     port=8888,
     favicon=f"static/{settings.FAVICON}",
     reconnect_timeout=15,
+    # The language of the pages: NiceGUI puts it on <html lang="...">
+    # (3.1.1) and picks Quasar's own texts (calendar, "No data", ...) from
+    # it. Left out, as NiceGUI does since 3.14, the pages carry no lang at
+    # all. It is the language of the interface, which is English; the
+    # transcripts shown in it are in another language of their own.
+    language="en-US",
     # NiceGUI's custom Vue components (transcript_editor.js) are registered
     # once, at import time, keyed by content -- so editing one takes effect
     # only on the next reload. Uvicorn's default reload watch is *.py only
