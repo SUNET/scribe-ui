@@ -1,0 +1,113 @@
+# Copyright (c) 2025-2026 Sunet.
+#
+# This file is part of Sunet Scribe.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+The pause controls in the editor's settings menu and the export dialog
+(#202): where they are, what they say to assistive technology, and that what
+the page reads back from storage or from the dialog is cleaned first. The
+page is built in a handler that these tests cannot run, so it is read.
+"""
+
+import inspect
+import pathlib
+
+from utils.srt import SRTEditor
+
+
+def page() -> str:
+    return pathlib.Path("pages/srt.py").read_text()
+
+
+def pause_group() -> str:
+    source = page()
+    start = source.index('pause_group = settings_group("Pauses")')
+
+    return source[start : source.index("The menu is drawn at the end of the page", start)]
+
+
+class TestTheSettingsGroup:
+    def test_it_is_only_built_for_a_transcription(self):
+        source = page()
+        built = source.index('pause_group = settings_group("Pauses")')
+        guard = source.rindex('if data_format != "srt":', 0, built)
+
+        assert built - guard < 120
+
+    def test_both_controls_are_groups_with_a_name(self):
+        group = pause_group()
+
+        assert group.count("role=group") == 2
+        assert "aria-labelledby={pause_label.html_id}" in group
+        assert "aria-labelledby={notation_label.html_id}" in group
+
+    def test_a_change_is_said_without_moving_focus(self):
+        group = pause_group()
+
+        assert 'role=status aria-live=polite aria-atomic=true' in group
+        assert "Pauses are hidden." in group
+        assert "announce_pauses()" in group
+        assert "focus_element" not in group and ".focus(" not in group
+
+    def test_the_notation_is_only_offered_while_pauses_are_on(self):
+        group = pause_group()
+
+        flat = " ".join(group.split())
+
+        # At the start, and again whenever the level changes.
+        assert "pause_notation.set_visibility(editor.show_pauses)" in flat
+        assert flat.count("pause_notation.set_visibility(") == 2
+
+    def test_it_says_where_the_figure_comes_from(self):
+        assert "Calculated from the transcription's" in pause_group()
+
+
+class TestWhatIsReadBack:
+    def test_storage_is_cleaned_before_it_is_used(self):
+        source = page()
+
+        assert "clean_threshold(" in source
+        assert "clean_notation(" in source
+        # Only a real True turns it on; nothing truthy-looking does.
+        assert "app.storage.user.get(PAUSE_SHOW_KEY) is True" in source
+
+    def test_what_is_stored_is_what_the_editor_accepted(self):
+        group = pause_group()
+
+        assert "app.storage.user[PAUSE_THRESHOLD_KEY] = (\n" in group
+        assert "editor.pause_threshold" in group
+        assert "editor.pause_notation" in group
+
+    def test_subtitles_never_show_them_whatever_is_stored(self):
+        assert 'data_format != "srt" and app.storage.user.get(PAUSE_SHOW_KEY) is True' in " ".join(
+            page().split()
+        )
+
+
+class TestTheSaveIsUntouched:
+    def test_export_json_knows_nothing_about_pauses(self):
+        """
+        export_json is what a save is made from; a pause is calculated and
+        must never reach a saved file.
+        """
+
+        assert "pause" not in inspect.getsource(SRTEditor.export_json).lower()
+
+    def test_the_dialog_adds_them_after_the_save_form_is_made(self):
+        source = pathlib.Path("utils/srt_export.py").read_text()
+        start = source.index("data = editor.export_json()")
+        added = source.index('["pause_before"]', start) if '["pause_before"]' in source[start:] else source.index('"pause_before"', start)
+
+        assert added > start
