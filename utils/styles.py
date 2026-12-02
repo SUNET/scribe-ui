@@ -2986,6 +2986,48 @@ theme_styles = """
         row-gap: 1.25rem;
     }
 
+    /* A pause between two paragraphs (#202): a short line of its own in the
+       text column, in the same form as anywhere else a pause is written. Not
+       text -- calculated, drawn, never saved -- so it cannot be selected,
+       copied or typed into, and the caret steps over it. The secondary text
+       colour rather than the muted one: it is information, so it has to
+       meet 4.5:1 (1.4.3), and no colour of its own, which would compete with
+       the review, edit, comment and validation marks already on the page.
+       The row gap above and below is the room it needs; the pull-up keeps it
+       from reading as a paragraph of its own. */
+    .transcript-pause {
+        grid-column: 2;
+        margin: -0.35rem 0;
+        padding-left: 1rem;
+        color: var(--color-text-secondary);
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        user-select: none;
+        cursor: default;
+    }
+
+    /* A pause between two words of one paragraph (#202), drawn after the word
+       before it. Generated content, never a node: textContent, the caret's
+       offsets and what is copied or saved are all of the text only, so the
+       marker can never become part of a transcript. The second declaration
+       gives a screen reader the spoken form in place of the brackets; a browser
+       without alternative text for generated content keeps the first. */
+    .transcript-text span[data-pause-after]::after {
+        content: attr(data-pause-after);
+        content: attr(data-pause-after) / attr(data-pause-spoken);
+        /* inline-block, so a word's underline (review, edit) does not run on
+           under the marker. */
+        display: inline-block;
+        margin-left: 0.3em;
+        color: var(--color-text-secondary);
+        font-size: 0.85em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        user-select: none;
+        pointer-events: none;
+    }
+
     .transcript-gutter {
         justify-self: end;
         display: flex;

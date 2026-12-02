@@ -38,6 +38,16 @@ from utils.drive import display_name as drive_display_name, drive_status
 from utils.drive_dialogs import save_to_drive
 from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
+from utils.srt_pauses import (
+    PAUSE_NOTATIONS,
+    PAUSE_THRESHOLDS,
+    clean_threshold,
+    format_pause,
+    inline_pause_marks,
+    pause_labels,
+    text_with_pauses,
+    word_end_offsets,
+)
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
 from utils.styles import default_styles
@@ -562,6 +572,8 @@ class ExportMixin:
         edits: bool = False,
         comments: bool = False,
         uncertain: Optional[str] = None,
+        pauses: Optional[dict] = None,
+        inline_pauses: Optional[dict] = None,
     ) -> str:
         """
         Export captions to RTF format with proper Unicode handling.
@@ -586,12 +598,21 @@ class ExportMixin:
         the spelling check; without a language nothing is marked, and a clean
         export is what it always was.
 
+        `pauses` is what to write between paragraphs, by the index of the one
+        that follows the pause (srt_pauses.pause_labels); none by default.
+        `inline_pauses` is what to write inside a paragraph, by its index: the
+        word each follows, the marker and the length (srt_pauses
+        .inline_pause_marks). Both are written in italics outside the spelling
+        check, and neither is ever part of a paragraph's text.
+
         Transcriptions only, for now: subtitles never carry the marks.
         """
 
         if self.data_format == "srt":
             highlights = edits = comments = False
             uncertain = None
+            pauses = None
+            inline_pauses = None
 
         if uncertain not in RTF_SENSITIVITY_NAMES or not self.has_confidence:
             uncertain = None
@@ -622,6 +643,15 @@ class ExportMixin:
         parts = []
 
         for caption in self.captions:
+            # A pause is a paragraph of its own between two, in italics and
+            # outside the spelling check, so it is not mistaken for speech.
+            if pauses and caption.index in pauses:
+                parts.append(
+                    r"{\i\noproof "
+                    + to_rtf_unicode(pauses[caption.index])
+                    + r"}\line\line "
+                )
+
             header_parts = []
             if block_nr:
                 header_parts.append(to_rtf_unicode(f"[{caption.index}]"))
@@ -667,7 +697,19 @@ class ExportMixin:
                 numbers[note] = note_count
                 note_count += 1
 
-            cuts = sorted({edge for start, end, _ in notes for edge in (start, end)})
+            # A pause inside the paragraph goes after the word it follows, so
+            # the pieces are cut there too, like at the edge of a comment.
+            ends = word_end_offsets(caption.text)
+            inside = {
+                ends[word]: label
+                for word, label, _ in (inline_pauses or {}).get(caption.index, [])
+                if 0 <= word < len(ends)
+            }
+
+            cuts = sorted(
+                {edge for start, end, _ in notes for edge in (start, end)}
+                | set(inside)
+            )
             offset = 0
 
             for text, highlighted, edited, doubtful in self.marked_spans(
@@ -726,6 +768,11 @@ class ExportMixin:
                                 + note_text
                                 + "}"
                             )
+
+                    if there in inside:
+                        rtf_data += (
+                            r"{\i\noproof " + to_rtf_unicode(" " + inside[there]) + "}"
+                        )
 
             rtf_data += r"\line\line "
 
@@ -1179,6 +1226,102 @@ class ExportMixin:
                                 )
                                 ui.separator()
 
+                            # Pauses between paragraphs (#202): written into
+                            # the text where asked for and nowhere else, so
+                            # off by default and the normal export unchanged.
+                            # Independent of whether the editor is showing
+                            # them. A transcription only; subtitles' gaps are
+                            # their timing. SRT, VTT, CSV and TSV never carry
+                            # them.
+                            pause_incl = pause_min = pause_fmt = None
+                            pause_section = ui.column().classes("w-full gap-2")
+                            if self.data_format != "srt":
+                                with pause_section:
+                                    ui.label("Pauses").classes(
+                                        "text-subtitle1 font-semibold"
+                                    ).props("role=heading aria-level=3")
+                                    pause_incl = ui.checkbox(
+                                        "Include pauses", value=False
+                                    )
+                                    pause_min = (
+                                        ui.select(
+                                            options={
+                                                level: f"{level:g} s"
+                                                for level in PAUSE_THRESHOLDS
+                                            },
+                                            value=self.pause_threshold,
+                                            label="Shortest pause to include",
+                                        )
+                                        .classes("w-full")
+                                        .props("outlined dense")
+                                    )
+                                    pause_fmt = (
+                                        ui.select(
+                                            options={
+                                                key: format_pause(6.4, key)
+                                                for key in PAUSE_NOTATIONS
+                                            },
+                                            value=self.pause_notation,
+                                            label="Written as",
+                                        )
+                                        .classes("w-full")
+                                        .props("outlined dense")
+                                    )
+                                    ui.label(
+                                        "Calculated from the transcription's "
+                                        "timing, not measured in the audio. "
+                                        "Pauses under a second are approximate."
+                                    ).classes("text-caption")
+                                    ui.separator()
+
+                            def pause_marks(target) -> dict:
+                                """
+                                What to write at each pause for one editor, by
+                                the index of the paragraph that follows it.
+                                """
+
+                                if pause_incl is None:
+                                    return {}
+
+                                return pause_labels(
+                                    target,
+                                    bool(pause_incl.value),
+                                    pause_min.value,
+                                    pause_fmt.value,
+                                )
+
+                            def pause_inline(target) -> dict:
+                                """
+                                What to write inside each paragraph, by its
+                                index: the word a pause follows, the marker and
+                                the length. The same options as pause_marks.
+                                """
+
+                                if pause_incl is None:
+                                    return {}
+
+                                return inline_pause_marks(
+                                    target,
+                                    bool(pause_incl.value),
+                                    pause_min.value,
+                                    pause_fmt.value,
+                                )
+
+                            def text_of(cap, inline) -> str:
+                                """
+                                A paragraph's text with its pauses written in,
+                                for a plain text. The caption is untouched.
+                                """
+
+                                marks = inline.get(cap.index)
+
+                                if not marks:
+                                    return cap.text
+
+                                return text_with_pauses(
+                                    cap.text, [(word, label) for word, label, _ in marks]
+                                )
+
                         def update_options_visibility():
                             """
                             Show/hide options based on selected format
@@ -1198,6 +1341,16 @@ class ExportMixin:
                             tsv_section.visible = current_fmt == "tsv"
                             json_section.visible = current_fmt == "json"
                             rtf_section.visible = current_fmt == "rtf"
+                            # Pauses go in text-like files only; the notation
+                            # is for those that are read, JSON is data and
+                            # carries the figure.
+                            pause_section.visible = current_fmt in [
+                                "txt",
+                                "rtf",
+                                "json",
+                            ]
+                            if pause_fmt is not None:
+                                pause_fmt.visible = current_fmt != "json"
 
                         fmt.on(
                             "update:model-value", lambda: update_options_visibility()
@@ -1277,7 +1430,11 @@ class ExportMixin:
                                     )
                                 case "txt":
                                     parts = []
+                                    marks = pause_marks(self)
+                                    inline = pause_inline(self)
                                     for c in caps:
+                                        if c.index in marks:
+                                            parts.append(marks[c.index])
                                         p_parts = []
                                         if txt_idx_incl and txt_idx_incl.value:
                                             p_parts.append(f"[{c.index}]")
@@ -1291,9 +1448,9 @@ class ExportMixin:
 
                                         # Add text on new line or same line
                                         if p_parts:
-                                            p = " ".join(p_parts) + "\n" + c.text
+                                            p = " ".join(p_parts) + "\n" + text_of(c, inline)
                                         else:
-                                            p = c.text
+                                            p = text_of(c, inline)
 
                                         if ts_str and ts_pos.value == "after":
                                             p += f"\n({ts_str})"
@@ -1329,12 +1486,25 @@ class ExportMixin:
                                     out = "\n\n".join(parts)
                                 case "json":
                                     d = {"total": len(self.captions), "captions": []}
+                                    gaps = (
+                                        self.pauses(clean_threshold(pause_min.value))
+                                        if pause_incl is not None and pause_incl.value
+                                        else {}
+                                    )
+                                    within = pause_inline(self)
                                     for c in caps:
                                         cd = {
                                             "index": c.index,
                                             "speaker": c.speaker,
                                             "text": c.text,
                                         }
+                                        if c.index in gaps:
+                                            cd["pause_before"] = round(gaps[c.index], 3)
+                                        if c.index in within:
+                                            cd["pauses_within"] = [
+                                                {"after_word": word, "seconds": round(gap, 3)}
+                                                for word, _, gap in within[c.index]
+                                            ]
                                         if ts_incl.value:
                                             if ts_which.value in ["start", "both"]:
                                                 cd["start"] = fmt_ts(
@@ -1481,6 +1651,12 @@ class ExportMixin:
                     txt_sep_type.on("update:model-value", lambda: upd_prev())
                     txt_sep_custom.on("blur", lambda: upd_prev())
 
+                    # Pause controls
+                    if pause_incl is not None:
+                        pause_incl.on("update:model-value", lambda: upd_prev())
+                        pause_min.on("update:model-value", lambda: upd_prev())
+                        pause_fmt.on("update:model-value", lambda: upd_prev())
+
                     # RTF controls
                     rtf_spk_incl.on("update:model-value", lambda: upd_prev())
                     rtf_idx_incl.on("update:model-value", lambda: upd_prev())
@@ -1576,6 +1752,8 @@ class ExportMixin:
                                                 and rtf_uncertain.value != "off"
                                                 else None
                                             ),
+                                            pauses=pause_marks(editor),
+                                            inline_pauses=pause_inline(editor),
                                         )
                                     elif fmt.value == "txt":
                                         parts = []
@@ -1589,7 +1767,13 @@ class ExportMixin:
                                                 "\\n", "\n"
                                             )
 
+                                        marks = pause_marks(editor)
+                                        inline = pause_inline(editor)
+
                                         for cap in editor.captions:
+                                            if cap.index in marks:
+                                                parts.append(marks[cap.index])
+
                                             p_parts = []
                                             if txt_idx_incl.value:
                                                 p_parts.append(f"[{cap.index}]")
@@ -1602,9 +1786,13 @@ class ExportMixin:
                                                 p_parts.append(f"{cap.speaker}:")
 
                                             if p_parts:
-                                                p = " ".join(p_parts) + "\n" + cap.text
+                                                p = (
+                                                    " ".join(p_parts)
+                                                    + "\n"
+                                                    + text_of(cap, inline)
+                                                )
                                             else:
-                                                p = cap.text
+                                                p = text_of(cap, inline)
 
                                             if ts_str and ts_pos.value == "after":
                                                 p += f"\n({ts_str})"
@@ -1727,6 +1915,46 @@ class ExportMixin:
                                                     del seg["start"]
                                                 if "end" in seg:
                                                     del seg["end"]
+
+                                        # The pause before a paragraph, in
+                                        # seconds. Added here and not in
+                                        # export_json, which is also what a
+                                        # save is made from: a pause is
+                                        # calculated, never stored.
+                                        if pause_incl is not None and pause_incl.value:
+                                            gaps = (
+                                                editor.pauses(
+                                                    clean_threshold(pause_min.value)
+                                                )
+                                                if editor.data_format != "srt"
+                                                else {}
+                                            )
+                                            for i, cap in enumerate(editor.captions):
+                                                if i < len(data["segments"]) and (
+                                                    cap.index in gaps
+                                                ):
+                                                    data["segments"][i][
+                                                        "pause_before"
+                                                    ] = round(gaps[cap.index], 3)
+
+                                            # And the ones inside a paragraph:
+                                            # the word each follows, counting
+                                            # from 0 as the words of "text" are
+                                            # split on white space.
+                                            within = pause_inline(editor)
+                                            for i, cap in enumerate(editor.captions):
+                                                if i < len(data["segments"]) and (
+                                                    cap.index in within
+                                                ):
+                                                    data["segments"][i][
+                                                        "pauses_within"
+                                                    ] = [
+                                                        {
+                                                            "after_word": word,
+                                                            "seconds": round(gap, 3),
+                                                        }
+                                                        for word, _, gap in within[cap.index]
+                                                    ]
 
                                         indent = (
                                             int(json_indent.value)
