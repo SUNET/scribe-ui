@@ -15,7 +15,8 @@
 # limitations under the License.
 
 """
-Pauses between paragraphs (SUNET/scribe-ui#202).
+Pauses between paragraphs, and between two words of one paragraph
+(SUNET/scribe-ui#202).
 
 A pause is the stretch with no transcribed speech between one paragraph and
 the next. It is *calculated*, never stored and never part of the transcript
@@ -31,13 +32,33 @@ which makes the gap between them shorter than the real one; a word's own times
 are the better of the two available answers. Neither is the audio, and the
 reader is told so: the figure is "no transcribed speech", not "silence" (a
 filler the model left out is a pause here).
+
+Inside a paragraph the same is measured between two neighbouring words: the end
+of one to the start of the next. Only two words that the transcription itself
+timed and that sit next to each other in it are measured, so a word the reader
+has edited, or deleted, never puts a pause where the time of a word was.
 """
 
-from typing import Dict, List, Optional
+import math
+import re
+from typing import Dict, List, Optional, Tuple
 
-# The thresholds offered, in seconds, and the one a reader starts on.
-PAUSE_THRESHOLDS = (1.0, 2.0, 3.0, 5.0)
+# The thresholds offered, in seconds, and the one a reader starts on. The two
+# shortest are for reading a conversation closely: they are finer than the word
+# times can be trusted to be (see FINE_PAUSE_BELOW), and are never the default.
+PAUSE_THRESHOLDS = (0.2, 0.5, 1.0, 2.0, 3.0, 5.0)
 DEFAULT_PAUSE_THRESHOLD = 3.0
+
+# A threshold under this is within the error of the word times (a word can be
+# dated from the silence before it), so a pause that short is a pointer to
+# where to listen, not a measurement. The menu says so.
+FINE_PAUSE_BELOW = 1.0
+
+# A gap is rounded to this many decimals before it is compared with a
+# threshold. The words are timed to a few decimals, and 3.3 - 3.1 is
+# 0.19999999999999973: without this a pause of exactly 0.2 s would be left out
+# at a threshold of 0.2, which is the one reader who would notice.
+GAP_DECIMALS = 3
 
 # How a pause is written, on screen and in an export. A fixed set rather than
 # a template the reader types: a template has to be validated, and for RTF
@@ -107,6 +128,64 @@ def spoken_pause(seconds: float) -> str:
     """
 
     return f"Pause {format_seconds(seconds)} seconds"
+
+
+def word_end_offsets(text: str) -> List[int]:
+    """
+    Where each word of a text ends, as an offset into it: the words are what
+    the editor aligns to the transcription's, split on white space.
+    """
+
+    return [match.end() for match in re.finditer(r"\S+", text)]
+
+
+def text_with_pauses(text: str, marks: List[Tuple[int, str]]) -> str:
+    """
+    A text with a marker written after the words that a pause follows, by the
+    index of the word: "quite (2.1 s) difficult". Everything else, white space
+    included, is as it was. A mark for a word the text does not have is left
+    out.
+    """
+
+    ends = word_end_offsets(text)
+    out: List[str] = []
+    done = 0
+
+    for index, label in sorted(marks):
+        if not 0 <= index < len(ends):
+            continue
+
+        out.append(text[done : ends[index]])
+        out.append(" " + label)
+        done = ends[index]
+
+    out.append(text[done:])
+
+    return "".join(out)
+
+
+def inline_pause_marks(
+    editor, include: bool, minimum: float, notation: str
+) -> Dict[int, List[Tuple[int, str, float]]]:
+    """
+    What an export writes inside each paragraph, by the paragraph's index: the
+    word a pause follows, the marker, and its length. The same options as
+    pause_labels, cleaned the same way; nothing for subtitles or unless asked.
+    """
+
+    if not include or editor.data_format == "srt":
+        return {}
+
+    notation = clean_notation(notation)
+    found: Dict[int, List[Tuple[int, str, float]]] = {}
+
+    for index, gaps in editor.inline_pauses_all(clean_threshold(minimum)).items():
+        found[index] = [
+            (word, format_pause(gap, notation), gap)
+            for word, gap in sorted(gaps.items())
+        ]
+
+    return found
 
 
 def pause_labels(
@@ -186,12 +265,70 @@ class PauseMixin:
             start, end = span
 
             if previous_end is not None:
-                gap = start - previous_end
+                gap = round(start - previous_end, GAP_DECIMALS)
 
-                if gap > 0 and gap >= minimum:
+                # Finite: a word payload is read from the backend, and
+                # float() accepts "inf" and "nan".
+                if math.isfinite(gap) and gap > 0 and gap >= minimum:
                     found[caption.index] = gap
 
             previous_end = max(end, previous_end) if previous_end is not None else end
+
+        return found
+
+    def inline_pauses(self, caption, minimum: float = 0.0) -> Dict[int, float]:
+        """
+        The pauses inside one paragraph, by the index of the word each follows:
+        the end of the word to the start of the next, at least `minimum`
+        seconds.
+
+        Only two neighbours that the transcription timed, and that are next to
+        each other in it, are measured. A word that has been edited has no
+        timing to attribute to it, and a word deleted between two others leaves
+        a stretch that was speech, so neither gives a pause.
+        """
+
+        timed = self.caption_words(caption)
+
+        if len(timed) < 2:
+            return {}
+
+        order = {id(word): position for position, word in enumerate(timed)}
+        aligned = self.aligned_words(caption)
+        found: Dict[int, float] = {}
+
+        for index in range(len(aligned) - 1):
+            before, after = aligned[index], aligned[index + 1]
+
+            if (
+                before is None
+                or after is None
+                or not self.word_is_timed(before)
+                or not self.word_is_timed(after)
+                or order.get(id(after)) != order.get(id(before), -2) + 1
+            ):
+                continue
+
+            gap = round(float(after["s"]) - float(before["e"]), GAP_DECIMALS)
+
+            if math.isfinite(gap) and gap > 0 and gap >= minimum:
+                found[index] = gap
+
+        return found
+
+    def inline_pauses_all(self, minimum: float = 0.0) -> Dict[int, Dict[int, float]]:
+        """
+        The pauses inside every paragraph that has one, by the paragraph's
+        index and then the word's.
+        """
+
+        found: Dict[int, Dict[int, float]] = {}
+
+        for caption in self.captions:
+            gaps = self.inline_pauses(caption, minimum)
+
+            if gaps:
+                found[caption.index] = gaps
 
         return found
 

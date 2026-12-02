@@ -122,6 +122,113 @@ class TestBlocks:
         assert not editor.has_unsaved_changes()
 
 
+class TestInsideABlock:
+    TEXT = "I think it was quite difficult to process"
+    SPANS = [
+        (0.0, 0.3), (0.4, 0.6), (0.7, 0.9), (1.0, 1.2),
+        (3.3, 3.7), (3.8, 4.2), (4.3, 4.4), (4.5, 5.0),
+    ]
+
+    def build(self, data_format="txt"):
+        editor = SRTEditor("id", data_format, "f")
+        editor.data_format = data_format
+        editor.captions.append(
+            SRTCaption(
+                1,
+                editor.seconds_to_timestamp(0.0),
+                editor.seconds_to_timestamp(6.0),
+                self.TEXT,
+                speaker="S",
+            )
+        )
+        editor.load_words(
+            {
+                "version": 1,
+                "words": [
+                    {"t": w, "s": s, "e": e}
+                    for w, (s, e) in zip(self.TEXT.split(), self.SPANS)
+                ],
+            }
+        )
+
+        return editor, TranscriptEditor(editor)
+
+    def test_off_by_default_no_run_carries_one(self):
+        editor, view = self.build()
+
+        assert all("pause" not in run for run in view.blocks()[0]["runs"])
+
+    def test_the_word_before_the_pause_carries_it(self):
+        editor, view = self.build()
+        editor.set_pauses(True, 1.0)
+
+        runs = view.blocks()[0]["runs"]
+        carrying = [run for run in runs if "pause" in run]
+
+        assert [run["t"] for run in carrying] == ["was"]
+        assert carrying[0]["pause"] == {
+            "label": "(2.1 s)",
+            "spoken": "Pause 2.1 seconds",
+        }
+
+    def test_the_text_is_exactly_the_text_whatever_is_drawn(self):
+        editor, view = self.build()
+
+        for level in (0.2, 1.0, 5.0):
+            editor.set_pauses(True, level, "label")
+
+            assert "".join(run["t"] for run in view.blocks()[0]["runs"]) == self.TEXT
+
+    def test_the_level_decides_which_are_drawn(self):
+        editor, view = self.build()
+
+        editor.set_pauses(True, 1.0)
+        assert [r["t"] for r in view.blocks()[0]["runs"] if "pause" in r] == ["was"]
+
+        editor.set_pauses(True, 5.0)
+        assert not [r for r in view.blocks()[0]["runs"] if "pause" in r]
+
+    def test_the_notation_is_the_one_chosen(self):
+        editor, view = self.build()
+        editor.set_pauses(True, 1.0, "label")
+
+        run = next(r for r in view.blocks()[0]["runs"] if "pause" in r)
+
+        assert run["pause"]["label"] == "[Pause: 2.1 s]"
+
+    def test_subtitles_never_have_them(self):
+        editor, view = self.build("srt")
+        editor.show_pauses = True
+        editor.pause_threshold = 0.2
+
+        assert all("pause" not in run for run in view.blocks()[0]["runs"])
+
+    def test_it_is_drawn_beside_the_text_and_never_in_it(self):
+        template = JS.read_text()
+        styles = STYLES.read_text()
+
+        # On both ways of drawing a block's text.
+        assert template.count(':data-pause-after="run.pause ? run.pause.label : null"') == 2
+        assert template.count(':data-pause-spoken="run.pause ? run.pause.spoken : null"') == 2
+        # As generated content, which is no node and so no part of
+        # textContent, of the caret's offsets or of what is saved.
+        rule = styles[styles.index("span[data-pause-after]::after") :]
+        rule = rule[: rule.index("}")]
+
+        assert "content: attr(data-pause-after);" in rule
+        assert "/ attr(data-pause-spoken)" in rule
+        assert "user-select: none" in rule and "pointer-events: none" in rule
+        assert "color: var(--color-text-secondary)" in rule
+        # Meant to be seen: not the hidden, out-of-the-flow box a hover
+        # message is given.
+        assert "visibility: hidden" not in rule and "position: absolute" not in rule
+
+    def test_a_comment_keeps_its_description(self):
+        description = ":aria-description=\"run.cf ? 'Comment: ' + run.ct : null\""
+
+        assert description in JS.read_text()
+
+
 class TestSetPauses:
     def test_bad_values_become_the_defaults(self):
         editor, _ = build()

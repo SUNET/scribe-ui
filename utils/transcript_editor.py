@@ -741,6 +741,13 @@ class TranscriptEditor:
             else {}
         )
 
+        # And inside a paragraph, between two of its words, at the same level.
+        within = (
+            self.editor.inline_pauses_all(self.editor.pause_threshold)
+            if self.editor.show_pauses and not subtitles
+            else {}
+        )
+
         blocks = []
 
         for caption in self.editor.captions:
@@ -750,7 +757,15 @@ class TranscriptEditor:
                 "start_label": format_time_label(caption.get_start_seconds()),
                 "end_label": format_time_label(caption.get_end_seconds()),
                 "runs": self.editor.review_runs(
-                    caption, per_word=self.editor.highlight_word
+                    caption,
+                    per_word=self.editor.highlight_word,
+                    pauses={
+                        word: {
+                            "label": format_pause(gap, self.editor.pause_notation),
+                            "spoken": spoken_pause(gap),
+                        }
+                        for word, gap in within.get(caption.index, {}).items()
+                    },
                 ),
                 "invalid": not caption.is_valid,
                 # Only warnings: marked amber, as the validation panel draws

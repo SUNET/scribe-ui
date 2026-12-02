@@ -26,11 +26,16 @@ from utils.srt import SRTEditor
 from utils.srt_pauses import (
     DEFAULT_PAUSE_NOTATION,
     DEFAULT_PAUSE_THRESHOLD,
+    FINE_PAUSE_BELOW,
     PAUSE_NOTATIONS,
+    PAUSE_THRESHOLDS,
     clean_notation,
     clean_threshold,
     format_pause,
+    inline_pause_marks,
     spoken_pause,
+    text_with_pauses,
+    word_end_offsets,
 )
 
 
@@ -163,13 +168,292 @@ class TestWhatIsDrawn:
         assert clean_notation("{s}<script>") == DEFAULT_PAUSE_NOTATION
         assert clean_notation(None) == DEFAULT_PAUSE_NOTATION
 
-    @pytest.mark.parametrize("value", [None, "x", -1, 0, 0.5, 4, 1e9, float("nan")])
+    @pytest.mark.parametrize("value", [None, "x", -1, 0, 0.3, 0.1, 4, 1e9, float("nan")])
     def test_unknown_threshold_is_the_default(self, value):
         assert clean_threshold(value) == DEFAULT_PAUSE_THRESHOLD
 
-    @pytest.mark.parametrize("value", [1, 2.0, "3", 5])
+    @pytest.mark.parametrize("value", [0.2, "0.5", 1, 2.0, "3", 5])
     def test_offered_thresholds_are_kept(self, value):
         assert clean_threshold(value) == float(value)
+
+
+def spoken(text, *spans):
+    """
+    Words that say what the caption says, so that they align with it.
+    """
+
+    return {
+        "version": 1,
+        "words": [
+            {"t": word, "s": start, "e": end}
+            for word, (start, end) in zip(text.split(), spans)
+        ],
+    }
+
+
+TEXT = "I think it was quite difficult to process"
+SPANS = [
+    (0.0, 0.3), (0.4, 0.6), (0.7, 0.9), (1.0, 1.2),
+    (3.3, 3.7), (3.8, 4.2), (4.3, 4.4), (4.5, 5.0),
+]
+
+
+class TestInsideAParagraph:
+    """
+    A pause between two words of one paragraph, measured the way the one
+    between paragraphs is: the end of one word to the start of the next.
+    """
+
+    def editor(self, text=TEXT):
+        return editor_with([(0.0, 6.0, text)], spoken(TEXT, *SPANS))
+
+    def test_it_is_from_the_end_of_a_word_to_the_start_of_the_next(self):
+        editor = self.editor()
+
+        assert editor.inline_pauses(editor.captions[0], 1.0) == {
+            3: pytest.approx(2.1)
+        }
+
+    def test_the_threshold_is_inclusive_and_exact_to_a_tenth(self):
+        editor = self.editor()
+        caption = editor.captions[0]
+
+        # 0.4 -> 0.3 is 0.1000..., 1.2 -> 3.3 is 2.1 and not 2.0999...
+        assert 3 in editor.inline_pauses(caption, 2.1)
+        assert 3 not in editor.inline_pauses(caption, 2.2)
+        assert set(editor.inline_pauses(caption, 0.1)) == {0, 1, 2, 3, 4, 5, 6}
+        assert set(editor.inline_pauses(caption, 0.2)) == {3}
+
+    def test_an_edited_word_has_no_pause_beside_it(self):
+        editor = self.editor("I think it was rather difficult to process")
+
+        # "rather" is not what was transcribed, so it has no timing: the
+        # stretch before and after it is not measured at all.
+        assert 3 not in editor.inline_pauses(editor.captions[0], 0.0)
+        assert 4 not in editor.inline_pauses(editor.captions[0], 0.0)
+
+    def test_a_deleted_word_leaves_no_pause_where_it_was(self):
+        editor = self.editor("I think it was difficult to process")
+
+        # The 2.1 s from "was" to "quite" would now be drawn as a pause
+        # between "was" and "difficult", over the time of a word.
+        assert editor.inline_pauses(editor.captions[0], 1.0) == {}
+
+    def test_words_without_a_timing_have_none(self):
+        editor = editor_with([(0.0, 6.0, TEXT)], None)
+
+        assert editor.inline_pauses(editor.captions[0]) == {}
+
+    def test_overlapping_words_have_none(self):
+        text = "a b"
+        editor = editor_with(
+            [(0.0, 2.0, text)], spoken(text, (0.0, 1.0), (0.9, 2.0))
+        )
+
+        assert editor.inline_pauses(editor.captions[0]) == {}
+
+    @pytest.mark.parametrize("bad", ["inf", "-inf", "nan", 1e999])
+    def test_a_time_that_is_not_a_number_gives_none(self, bad):
+        payload = spoken(TEXT, *SPANS)
+        payload["words"][4]["s"] = bad
+        editor = editor_with([(0.0, 6.0, TEXT)], payload)
+
+        assert 3 not in editor.inline_pauses(editor.captions[0], 0.0)
+
+    @pytest.mark.parametrize("bad", ["inf", "nan"])
+    def test_nor_between_paragraphs(self, bad):
+        editor = editor_with(
+            [(0.0, 2.0, "a"), (2.0, 9.0, "b")],
+            {
+                "version": 1,
+                "words": [
+                    {"t": "a", "s": 0.0, "e": 1.0},
+                    {"t": "b", "s": bad, "e": 8.0},
+                ],
+            },
+        )
+
+        assert editor.pauses() == {}
+
+    def test_by_paragraph(self):
+        editor = self.editor()
+
+        assert editor.inline_pauses_all(1.0) == {0: {3: pytest.approx(2.1)}}
+        assert editor.inline_pauses_all(5.0) == {}
+
+    def test_the_captions_are_untouched(self):
+        editor = self.editor()
+        before = [(c.text, c.start_time, c.end_time) for c in editor.captions]
+
+        editor.inline_pauses_all(0.0)
+
+        assert [(c.text, c.start_time, c.end_time) for c in editor.captions] == before
+        assert not editor.has_unsaved_changes()
+
+
+class TestTheMarkerInAText:
+    def test_it_goes_after_the_word_and_nothing_else_moves(self):
+        assert (
+            text_with_pauses("a  b\nc d", [(1, "(2.1 s)")])
+            == "a  b (2.1 s)\nc d"
+        )
+
+    def test_several_in_any_order(self):
+        assert text_with_pauses("a b c", [(1, "(2)"), (0, "(1)")]) == "a (1) b (2) c"
+
+    def test_a_word_that_is_not_there_is_left_out(self):
+        assert text_with_pauses("a b", [(5, "(1)"), (-1, "(1)")]) == "a b"
+
+    def test_no_marks_is_the_same_text(self):
+        assert text_with_pauses("  a b\n", []) == "  a b\n"
+
+    def test_where_words_end(self):
+        assert word_end_offsets(" ab  cd\ne") == [3, 7, 9]
+
+    def test_taking_the_marker_out_gives_the_text_back(self):
+        text = "one two\n three  four"
+        marks = [(0, "(1 s)"), (2, "(2 s)")]
+
+        written = text_with_pauses(text, marks)
+
+        for _, label in marks:
+            written = written.replace(" " + label, "", 1)
+
+        assert written == text
+
+
+class TestInsideAnExport:
+    def editor(self, data_format="txt"):
+        editor = editor_with([(0.0, 6.0, TEXT)], spoken(TEXT, *SPANS))
+        editor.data_format = data_format
+
+        return editor
+
+    def test_nothing_unless_asked_for(self):
+        assert inline_pause_marks(self.editor(), False, 1.0, "unit") == {}
+
+    def test_subtitles_never_have_them(self):
+        assert inline_pause_marks(self.editor("srt"), True, 1.0, "unit") == {}
+
+    def test_the_word_the_marker_and_the_length(self):
+        marks = inline_pause_marks(self.editor(), True, 1.0, "unit")
+
+        assert marks == {0: [(3, "(2.1 s)", pytest.approx(2.1))]}
+
+    def test_the_options_are_cleaned(self):
+        marks = inline_pause_marks(self.editor(), True, "0.01", "{s}<script>")
+
+        # Not an offered level: the default, 3 s, which nothing here reaches.
+        assert marks == {}
+        assert inline_pause_marks(self.editor(), True, 1.0, "{s}<script>") == {
+            0: [(3, "(2.1 s)", pytest.approx(2.1))]
+        }
+
+    def test_rtf_writes_it_in_italics_after_the_word(self):
+        editor = self.editor()
+        marks = inline_pause_marks(editor, True, 1.0, "unit")
+        rtf = editor.export_rtf(True, False, False, inline_pauses=marks)
+
+        assert r"{\i\noproof  (2.1 s)}" in rtf
+        assert rtf.index("was") < rtf.index("(2.1 s)") < rtf.index("quite")
+
+    def test_rtf_is_unchanged_without_them(self):
+        editor = self.editor()
+        plain = editor.export_rtf(True, False, False)
+
+        assert editor.export_rtf(True, False, False, inline_pauses=None) == plain
+        assert editor.export_rtf(True, False, False, inline_pauses={}) == plain
+
+    def test_rtf_escapes_what_it_is_given(self):
+        editor = self.editor()
+        rtf = editor.export_rtf(
+            True, False, False, inline_pauses={0: [(3, "{\\evil}", 2.1)]}
+        )
+
+        assert "{\\evil}" not in rtf
+
+    def test_rtf_for_subtitles_ignores_them(self):
+        editor = self.editor("srt")
+
+        assert editor.export_rtf(
+            True, False, False, inline_pauses={0: [(3, "(2.1 s)", 2.1)]}
+        ) == editor.export_rtf(True, False, False)
+
+    def test_rtf_keeps_a_marked_word_and_a_comment_where_they_were(self):
+        editor = self.editor()
+        marks = {0: [(3, "(2.1 s)", 2.1)]}
+
+        plain = editor.export_rtf(True, False, False, highlights=True)
+        marked = editor.export_rtf(
+            True, False, False, highlights=True, inline_pauses=marks
+        )
+
+        assert marked.replace(r"{\i\noproof  (2.1 s)}", "") == plain
+
+    def test_the_save_still_knows_nothing_of_them(self):
+        editor = self.editor()
+        editor.set_pauses(True, 1.0, "label")
+
+        assert "pause" not in str(editor.export_json())
+
+
+class TestFineLevels:
+    """
+    0.2 and 0.5 s are offered for reading a conversation closely. They are
+    never the default, and a gap is compared with them as the reader sees it.
+    """
+
+    def test_the_fine_levels_are_offered_and_never_the_default(self):
+        assert 0.2 in PAUSE_THRESHOLDS and 0.5 in PAUSE_THRESHOLDS
+        assert PAUSE_THRESHOLDS == tuple(sorted(PAUSE_THRESHOLDS))
+        assert DEFAULT_PAUSE_THRESHOLD >= FINE_PAUSE_BELOW
+
+    def test_the_levels_under_a_second_are_the_fine_ones(self):
+        assert [t for t in PAUSE_THRESHOLDS if t < FINE_PAUSE_BELOW] == [0.2, 0.5]
+
+    def test_a_pause_of_exactly_the_level_is_kept(self):
+        # 3.3 - 3.1 is 0.19999999999999973 in floating point.
+        editor = editor_with(
+            [(0.0, 3.1, "a"), (3.1, 4.0, "b")],
+            words((0.0, 3.1), (3.3, 4.0)),
+        )
+
+        assert 3.3 - 3.1 < 0.2
+        assert editor.pauses(0.2) == {1: pytest.approx(0.2)}
+
+    def test_no_whole_tenth_is_lost_at_its_own_level(self):
+        for tenths in range(1, 60):
+            end = tenths / 10
+
+            for level in (0.2, 0.5, 1.0):
+                start = round(end + level, 1)
+                editor = editor_with(
+                    [(0.0, end, "a"), (end, start + 1, "b")],
+                    words((0.0, end), (start, start + 1)),
+                )
+
+                assert 1 in editor.pauses(level), (end, level)
+
+    def test_a_shorter_pause_is_still_left_out(self):
+        editor = editor_with(
+            [(0.0, 1.0, "a"), (1.0, 3.0, "b")],
+            words((0.0, 1.0), (1.19, 3.0)),
+        )
+
+        assert editor.pauses(0.2) == {}
+        assert editor.pauses(0.1) == {1: pytest.approx(0.19)}
+
+    def test_a_gap_too_small_to_be_one_is_not_a_pause(self):
+        editor = editor_with(
+            [(0.0, 1.0, "a"), (1.0, 3.0, "b")],
+            words((0.0, 1.0), (1.0004, 3.0)),
+        )
+
+        assert editor.pauses() == {}
+
+    def test_the_marker_reads_a_short_pause_in_full(self):
+        assert format_pause(0.2, "unit") == "(0.2 s)"
+        assert spoken_pause(0.5) == "Pause 0.5 seconds"
 
 
 class TestExport:

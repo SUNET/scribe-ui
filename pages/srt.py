@@ -40,6 +40,7 @@ from utils.srt import (
 from utils.srt_pauses import (
     DEFAULT_PAUSE_NOTATION,
     DEFAULT_PAUSE_THRESHOLD,
+    FINE_PAUSE_BELOW,
     PAUSE_NOTATIONS,
     PAUSE_NOTATION_KEY,
     PAUSE_ON_COLOURS,
@@ -1159,14 +1160,37 @@ def create() -> None:
                                                 pause_status.text = "Pauses are hidden."
                                                 return
 
+                                            # Between paragraphs and inside them.
                                             shown = len(
                                                 editor.pauses(editor.pause_threshold)
+                                            ) + sum(
+                                                len(gaps)
+                                                for gaps in editor.inline_pauses_all(
+                                                    editor.pause_threshold
+                                                ).values()
+                                            )
+                                            unit = (
+                                                "second"
+                                                if editor.pause_threshold == 1
+                                                else "seconds"
                                             )
                                             pause_status.text = (
                                                 f"{shown} "
                                                 f"{'pause' if shown == 1 else 'pauses'} "
                                                 f"of {editor.pause_threshold:g} "
-                                                "seconds or longer shown."
+                                                f"{unit} or longer shown."
+                                            )
+
+                                            if editor.pause_threshold < FINE_PAUSE_BELOW:
+                                                pause_status.text += (
+                                                    " Short pauses are approximate."
+                                                )
+
+                                        def fine_pauses_shown() -> bool:
+                                            return (
+                                                editor.show_pauses
+                                                and editor.pause_threshold
+                                                < FINE_PAUSE_BELOW
                                             )
 
                                         def save_pause_level(event) -> None:
@@ -1183,6 +1207,9 @@ def create() -> None:
                                             paint_pause_level(choice)
                                             pause_notation.set_visibility(
                                                 editor.show_pauses
+                                            )
+                                            pause_fine.set_visibility(
+                                                fine_pauses_shown()
                                             )
                                             app.storage.user[PAUSE_SHOW_KEY] = (
                                                 editor.show_pauses
@@ -1214,7 +1241,8 @@ def create() -> None:
                                         with pause_level:
                                             ui.tooltip(
                                                 "Show a marker between two "
-                                                "paragraphs when nothing was "
+                                                "paragraphs, and between two "
+                                                "words of one, when nothing was "
                                                 "said for at least this long."
                                             )
 
@@ -1253,6 +1281,18 @@ def create() -> None:
                                         )
 
                                     pause_notation.set_visibility(editor.show_pauses)
+
+                                    # Under a second a pause is within the
+                                    # error of the word times, so it is a
+                                    # pointer to where to listen. Shown only
+                                    # at those levels, and said again in the
+                                    # status line when the level changes.
+                                    pause_fine = ui.label(
+                                        "Short pauses are approximate: the word "
+                                        "times are not exact to a tenth of a "
+                                        "second."
+                                    ).classes("text-sm text-theme-muted")
+                                    pause_fine.set_visibility(fine_pauses_shown())
 
                                     # Says what the figure is and is not: it
                                     # comes from the transcription's timings, so

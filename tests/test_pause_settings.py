@@ -74,6 +74,42 @@ class TestTheSettingsGroup:
         assert "Calculated from the transcription's" in pause_group()
 
 
+class TestFineLevels:
+    def test_the_note_is_shown_only_at_the_levels_that_need_it(self):
+        group = " ".join(pause_group().split())
+
+        assert "Short pauses are approximate" in group
+        assert "editor.pause_threshold < FINE_PAUSE_BELOW" in group
+        # At the start, and again whenever the level changes.
+        assert group.count("pause_fine.set_visibility(") == 2
+
+    def test_the_change_says_the_same_and_the_unit_agrees(self):
+        group = " ".join(pause_group().split())
+
+        assert '"second" if editor.pause_threshold == 1 else "seconds"' in group
+        assert 'pause_status.text += ( " Short pauses are approximate." )' in group
+
+    def test_the_export_dialog_says_it_too(self):
+        source = pathlib.Path("utils/srt_export.py").read_text()
+
+        assert "Pauses under a second are approximate." in source
+
+
+class TestInsideAParagraph:
+    def test_the_status_counts_those_inside_a_paragraph_too(self):
+        group = " ".join(pause_group().split())
+
+        assert "editor.inline_pauses_all(" in group
+
+    def test_the_export_writes_them_where_it_writes_the_others(self):
+        source = " ".join(pathlib.Path("utils/srt_export.py").read_text().split())
+
+        assert source.count("pause_inline(") >= 5
+        assert source.count("text_of(") >= 5
+        assert "inline_pauses=pause_inline(editor)" in source
+        assert source.count('"pauses_within"') == 2
+
+
 class TestWhatIsReadBack:
     def test_storage_is_cleaned_before_it_is_used(self):
         source = page()

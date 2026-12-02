@@ -43,7 +43,10 @@ from utils.srt_pauses import (
     PAUSE_THRESHOLDS,
     clean_threshold,
     format_pause,
+    inline_pause_marks,
     pause_labels,
+    text_with_pauses,
+    word_end_offsets,
 )
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
@@ -570,6 +573,7 @@ class ExportMixin:
         comments: bool = False,
         uncertain: Optional[str] = None,
         pauses: Optional[dict] = None,
+        inline_pauses: Optional[dict] = None,
     ) -> str:
         """
         Export captions to RTF format with proper Unicode handling.
@@ -596,6 +600,10 @@ class ExportMixin:
 
         `pauses` is what to write between paragraphs, by the index of the one
         that follows the pause (srt_pauses.pause_labels); none by default.
+        `inline_pauses` is what to write inside a paragraph, by its index: the
+        word each follows, the marker and the length (srt_pauses
+        .inline_pause_marks). Both are written in italics outside the spelling
+        check, and neither is ever part of a paragraph's text.
 
         Transcriptions only, for now: subtitles never carry the marks.
         """
@@ -604,6 +612,7 @@ class ExportMixin:
             highlights = edits = comments = False
             uncertain = None
             pauses = None
+            inline_pauses = None
 
         if uncertain not in RTF_SENSITIVITY_NAMES or not self.has_confidence:
             uncertain = None
@@ -688,7 +697,19 @@ class ExportMixin:
                 numbers[note] = note_count
                 note_count += 1
 
-            cuts = sorted({edge for start, end, _ in notes for edge in (start, end)})
+            # A pause inside the paragraph goes after the word it follows, so
+            # the pieces are cut there too, like at the edge of a comment.
+            ends = word_end_offsets(caption.text)
+            inside = {
+                ends[word]: label
+                for word, label, _ in (inline_pauses or {}).get(caption.index, [])
+                if 0 <= word < len(ends)
+            }
+
+            cuts = sorted(
+                {edge for start, end, _ in notes for edge in (start, end)}
+                | set(inside)
+            )
             offset = 0
 
             for text, highlighted, edited, doubtful in self.marked_spans(
@@ -747,6 +768,11 @@ class ExportMixin:
                                 + note_text
                                 + "}"
                             )
+
+                    if there in inside:
+                        rtf_data += (
+                            r"{\i\noproof " + to_rtf_unicode(" " + inside[there]) + "}"
+                        )
 
             rtf_data += r"\line\line "
 
@@ -1243,7 +1269,8 @@ class ExportMixin:
                                     )
                                     ui.label(
                                         "Calculated from the transcription's "
-                                        "timing, not measured in the audio."
+                                        "timing, not measured in the audio. "
+                                        "Pauses under a second are approximate."
                                     ).classes("text-caption")
                                     ui.separator()
 
@@ -1261,6 +1288,38 @@ class ExportMixin:
                                     bool(pause_incl.value),
                                     pause_min.value,
                                     pause_fmt.value,
+                                )
+
+                            def pause_inline(target) -> dict:
+                                """
+                                What to write inside each paragraph, by its
+                                index: the word a pause follows, the marker and
+                                the length. The same options as pause_marks.
+                                """
+
+                                if pause_incl is None:
+                                    return {}
+
+                                return inline_pause_marks(
+                                    target,
+                                    bool(pause_incl.value),
+                                    pause_min.value,
+                                    pause_fmt.value,
+                                )
+
+                            def text_of(cap, inline) -> str:
+                                """
+                                A paragraph's text with its pauses written in,
+                                for a plain text. The caption is untouched.
+                                """
+
+                                marks = inline.get(cap.index)
+
+                                if not marks:
+                                    return cap.text
+
+                                return text_with_pauses(
+                                    cap.text, [(word, label) for word, label, _ in marks]
                                 )
 
                         def update_options_visibility():
@@ -1372,6 +1431,7 @@ class ExportMixin:
                                 case "txt":
                                     parts = []
                                     marks = pause_marks(self)
+                                    inline = pause_inline(self)
                                     for c in caps:
                                         if c.index in marks:
                                             parts.append(marks[c.index])
@@ -1388,9 +1448,9 @@ class ExportMixin:
 
                                         # Add text on new line or same line
                                         if p_parts:
-                                            p = " ".join(p_parts) + "\n" + c.text
+                                            p = " ".join(p_parts) + "\n" + text_of(c, inline)
                                         else:
-                                            p = c.text
+                                            p = text_of(c, inline)
 
                                         if ts_str and ts_pos.value == "after":
                                             p += f"\n({ts_str})"
@@ -1431,6 +1491,7 @@ class ExportMixin:
                                         if pause_incl is not None and pause_incl.value
                                         else {}
                                     )
+                                    within = pause_inline(self)
                                     for c in caps:
                                         cd = {
                                             "index": c.index,
@@ -1439,6 +1500,11 @@ class ExportMixin:
                                         }
                                         if c.index in gaps:
                                             cd["pause_before"] = round(gaps[c.index], 3)
+                                        if c.index in within:
+                                            cd["pauses_within"] = [
+                                                {"after_word": word, "seconds": round(gap, 3)}
+                                                for word, _, gap in within[c.index]
+                                            ]
                                         if ts_incl.value:
                                             if ts_which.value in ["start", "both"]:
                                                 cd["start"] = fmt_ts(
@@ -1687,6 +1753,7 @@ class ExportMixin:
                                                 else None
                                             ),
                                             pauses=pause_marks(editor),
+                                            inline_pauses=pause_inline(editor),
                                         )
                                     elif fmt.value == "txt":
                                         parts = []
@@ -1701,6 +1768,7 @@ class ExportMixin:
                                             )
 
                                         marks = pause_marks(editor)
+                                        inline = pause_inline(editor)
 
                                         for cap in editor.captions:
                                             if cap.index in marks:
@@ -1718,9 +1786,13 @@ class ExportMixin:
                                                 p_parts.append(f"{cap.speaker}:")
 
                                             if p_parts:
-                                                p = " ".join(p_parts) + "\n" + cap.text
+                                                p = (
+                                                    " ".join(p_parts)
+                                                    + "\n"
+                                                    + text_of(cap, inline)
+                                                )
                                             else:
-                                                p = cap.text
+                                                p = text_of(cap, inline)
 
                                             if ts_str and ts_pos.value == "after":
                                                 p += f"\n({ts_str})"
@@ -1864,6 +1936,25 @@ class ExportMixin:
                                                     data["segments"][i][
                                                         "pause_before"
                                                     ] = round(gaps[cap.index], 3)
+
+                                            # And the ones inside a paragraph:
+                                            # the word each follows, counting
+                                            # from 0 as the words of "text" are
+                                            # split on white space.
+                                            within = pause_inline(editor)
+                                            for i, cap in enumerate(editor.captions):
+                                                if i < len(data["segments"]) and (
+                                                    cap.index in within
+                                                ):
+                                                    data["segments"][i][
+                                                        "pauses_within"
+                                                    ] = [
+                                                        {
+                                                            "after_word": word,
+                                                            "seconds": round(gap, 3),
+                                                        }
+                                                        for word, _, gap in within[cap.index]
+                                                    ]
 
                                         indent = (
                                             int(json_indent.value)
