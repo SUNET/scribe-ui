@@ -34,6 +34,7 @@ from typing import List, Optional
 
 from utils.caption import SRTCaption
 from utils.settings import get_settings
+from utils.srt_pauses import clean_notation, clean_threshold
 
 settings = get_settings()
 
@@ -829,6 +830,29 @@ class ReviewMixin:
         self.show_my_edits = bool(show)
         self.refresh_display(force_full_refresh=True)
 
+
+    def set_pauses(
+        self,
+        show: bool,
+        threshold=None,
+        notation=None,
+    ) -> None:
+        """
+        Show or hide the pauses between paragraphs, and choose how long a gap
+        has to be and how it is written. Values that are not one of the
+        offered choices are the defaults (see srt_pauses.clean_threshold).
+        Nothing here touches the captions: a pause is drawn, never stored.
+        """
+
+        self.show_pauses = bool(show)
+
+        if threshold is not None:
+            self.pause_threshold = clean_threshold(threshold)
+
+        if notation is not None:
+            self.pause_notation = clean_notation(notation)
+
+        self.refresh_display(force_full_refresh=True)
 
     def set_show_highlights(self, show: bool) -> None:
         """

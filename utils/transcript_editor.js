@@ -55,6 +55,11 @@ export default {
         @dragover.prevent
         ref="body"
       ><template v-for="block in blocks" :key="blockKey(block)"><div
+          v-if="block.pause"
+          class="transcript-pause"
+          contenteditable="false"
+          role="note"
+        ><span aria-hidden="true">{{ block.pause.label }}</span><span class="sr-only">{{ block.pause.spoken }}</span></div><div
           class="transcript-gutter"
           contenteditable="false"
           :data-id="block.id"
@@ -78,7 +83,7 @@ export default {
             class="transcript-speaker"
             title="Who is speaking. Click to assign a different speaker, rename one, or add one."
             role="button"
-            :aria-label="'Speaker: ' + block.speaker + '. Activate to change.'"
+            :aria-label="'Speaker: ' + block.speaker + (block.pause ? '. ' + block.pause.spoken + ' before this paragraph' : '') + '. Activate to change.'"
             aria-haspopup="true"
             :aria-expanded="String(menu.open && menu.id === block.id)"
             :tabindex="controlTabindex(block.id, 'speaker')"
