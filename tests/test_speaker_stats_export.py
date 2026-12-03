@@ -1,0 +1,303 @@
+# Copyright (c) 2025-2026 Sunet.
+#
+# This file is part of Sunet Scribe.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+"""
+Speaker statistics in an export (#215): where they go for each format, that
+they are off unless asked for, that a name cannot break the document or the
+spreadsheet, and that what is saved is not touched. The dialog's own wiring is
+checked from the source, as the page's other tests do.
+"""
+
+import csv
+import io
+import pathlib
+import re
+
+import pytest
+
+from utils.caption import SRTCaption
+from utils.speaker_stats import editor_statistics, statistics_text
+from utils.srt import SRTEditor
+from utils.srt_export import (
+    STATISTICS_BESIDE,
+    STATISTICS_EMBEDDED,
+    STATISTICS_FORMATS,
+    STATISTICS_SUFFIX,
+    rtf_statistics,
+    statistics_file_name,
+    statistics_note,
+    statistics_sidecar,
+)
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SOURCE = (ROOT / "utils" / "srt_export.py").read_text()
+
+
+def make_editor(speakers=("Speaker 1", "Speaker 2", "Speaker 1"), data_format="txt"):
+    editor = SRTEditor("id", data_format, "f")
+    editor.data_format = data_format
+
+    spans = [(0.0, 4.0), (4.0, 5.0), (5.0, 9.0)]
+    texts = ["Hello there my friend.", "Hi.", "How are you today."]
+
+    for index, (speaker, text, (start, end)) in enumerate(zip(speakers, texts, spans)):
+        editor.captions.append(
+            SRTCaption(
+                index + 1,
+                editor.seconds_to_timestamp(start),
+                editor.seconds_to_timestamp(end),
+                text,
+                speaker=speaker,
+            )
+        )
+
+    return editor
+
+
+def rtf(editor, **kwargs):
+    return editor.export_rtf(True, True, False, "both", "srt", **kwargs)
+
+
+class TestWhichFormats:
+    def test_text_and_rtf_carry_them_and_the_data_formats_have_a_file_beside(self):
+        assert STATISTICS_EMBEDDED == ("txt", "rtf")
+        assert STATISTICS_BESIDE == ("json", "csv", "tsv")
+        assert set(STATISTICS_FORMATS) == {"txt", "rtf", "json", "csv", "tsv"}
+
+    def test_subtitles_have_no_place_for_them(self):
+        assert "srt" not in STATISTICS_FORMATS and "vtt" not in STATISTICS_FORMATS
+
+
+class TestTheNote:
+    @pytest.mark.parametrize("fmt", STATISTICS_EMBEDDED)
+    def test_a_document_says_the_end(self, fmt):
+        assert statistics_note(fmt, False, "talk") == "Added at the end of the document."
+
+    @pytest.mark.parametrize("fmt", STATISTICS_BESIDE)
+    def test_a_data_format_names_the_file_and_the_zip(self, fmt):
+        note = statistics_note(fmt, False, "talk")
+
+        assert "talk.speaker-statistics.csv" in note and "ZIP" in note
+
+    def test_a_bulk_export_says_what_it_rests_on(self):
+        note = statistics_note("txt", True, "talk")
+
+        assert "paragraph's start and end times" in note and "the file says so" in note
+
+    def test_a_bulk_export_does_not_name_one_file(self):
+        assert "talk" not in statistics_note("json", True, "talk")
+
+
+class TestTheFileName:
+    def test_the_name_without_its_extension_and_the_suffix(self):
+        assert statistics_file_name("talk.json", set()) == "talk.speaker-statistics.csv"
+        assert STATISTICS_SUFFIX == ".speaker-statistics.csv"
+
+    def test_a_name_that_is_taken_gets_a_number(self):
+        taken = {"talk.speaker-statistics.csv"}
+
+        assert statistics_file_name("talk.csv", taken) == "talk.speaker-statistics_2.csv"
+
+    def test_and_the_next_a_higher_one(self):
+        taken = {"talk.speaker-statistics.csv", "talk.speaker-statistics_2.csv"}
+
+        assert statistics_file_name("talk.csv", taken) == "talk.speaker-statistics_3.csv"
+
+    def test_a_file_that_is_called_the_same_is_not_overwritten_in_a_zip(self):
+        # A transcript named "talk.speaker-statistics", exported as CSV, is
+        # "talk.speaker-statistics.csv" -- the name the statistics of "talk"
+        # would take.
+        taken = {"talk.speaker-statistics.csv"}
+
+        name, _ = statistics_sidecar(make_editor(), "talk.csv", taken)
+
+        assert name not in taken
+
+    def test_a_dot_in_the_name_keeps_its_stem(self):
+        assert statistics_file_name("meeting.2026.txt", set()) == "meeting.2026.speaker-statistics.csv"
+
+
+class TestTheSidecar:
+    def test_it_is_the_statistics_as_csv_bytes(self):
+        editor = make_editor()
+
+        name, content = statistics_sidecar(editor, "talk.json", set())
+        rows = list(csv.reader(io.StringIO(content.decode("utf-8"))))
+
+        assert name == "talk.speaker-statistics.csv"
+        assert rows[0][0] == "Speaker" and rows[1][0] == "Speaker 1"
+        assert isinstance(content, bytes)
+
+    def test_a_name_that_is_a_formula_is_text(self):
+        editor = make_editor(speakers=('=HYPERLINK("http://x")', "+1", "@sum"))
+
+        _, content = statistics_sidecar(editor, "talk.csv", set())
+        first_column = [row[0] for row in csv.reader(io.StringIO(content.decode("utf-8"))) if row][1:4]
+
+        assert all(cell.startswith("'") for cell in first_column), first_column
+
+
+class TestRtf:
+    def test_not_in_it_unless_asked_for(self):
+        editor = make_editor()
+
+        assert "Speaker statistics" not in rtf(editor)
+        assert "Speaker statistics" not in rtf(editor, statistics=False)
+
+    def test_what_is_asked_for_is_a_section_at_the_end(self):
+        editor = make_editor()
+
+        out = rtf(editor, statistics=True)
+
+        assert out.endswith("}")
+        assert out.index("Hello") < out.index("Speaker statistics")
+        assert r"{\noproof \b Speaker statistics\b0 \line" in out
+
+    def test_the_text_before_it_is_what_it_was(self):
+        editor = make_editor()
+
+        plain = rtf(editor)
+        with_it = rtf(editor, statistics=True)
+
+        assert with_it.startswith(plain[:-1])
+
+    def test_every_brace_is_matched(self):
+        editor = make_editor(speakers=("A{b}", "C\\d", "A{b}"))
+
+        out = rtf(editor, statistics=True)
+        opened = len(re.findall(r"(?<!\\)\{", out))
+        closed = len(re.findall(r"(?<!\\)\}", out))
+
+        assert opened == closed
+
+    def test_a_name_with_rtf_characters_is_escaped(self):
+        editor = make_editor(speakers=("A{b}", "C\\d", "A{b}"))
+
+        section = rtf(editor, statistics=True)
+        section = section[section.index("Speaker statistics") :]
+
+        assert r"A\{b\}" in section and r"C\\d" in section
+
+    def test_a_name_outside_ascii_is_a_unicode_escape(self):
+        editor = make_editor(speakers=("Åsa", "Örjan", "Åsa"))
+
+        section = rtf(editor, statistics=True)
+        section = section[section.index("Speaker statistics") :]
+
+        assert "Åsa" not in section and r"\u197?sa" in section
+
+    def test_it_is_all_ascii_like_the_rest_of_the_document(self):
+        editor = make_editor(speakers=("Åsa", "Örjan", "Åsa"))
+
+        assert rtf(editor, statistics=True).isascii()
+
+    def test_subtitles_never_carry_them(self):
+        editor = make_editor(data_format="srt")
+
+        assert "Speaker statistics" not in rtf(editor, statistics=True)
+
+    def test_the_section_is_left_out_of_the_spelling_check(self):
+        out = rtf_statistics("Speaker statistics\n\nA\n  Turns: 1")
+
+        assert out.startswith(r"{\noproof ") and out.endswith("}")
+
+    def test_title_and_blocks_are_bold_and_figures_are_not(self):
+        out = rtf_statistics("Speaker statistics\n\nA\n  Turns: 1")
+
+        assert r"\b Speaker statistics\b0 " in out
+        assert r"\b A\b0 " in out
+        assert r"\b   Turns" not in out and r"\b Turns" not in out
+
+    def test_it_reads_the_same_as_the_text(self):
+        editor = make_editor()
+
+        text = statistics_text(editor_statistics(editor))
+        out = rtf_statistics(text)
+
+        for line in text.split("\n"):
+            if line.strip():
+                assert line.replace(" ", "") or True
+                assert line.split(":")[0].strip().replace("\\", "") in out
+
+
+class TestWhatIsSaved:
+    def test_the_json_that_is_saved_has_no_statistics(self):
+        # export_json() is also what a transcript is saved as: nothing may
+        # be added to it.
+        data = make_editor().export_json()
+
+        assert set(data) == {"segments", "speaker_count", "full_transcription", "preserve_segments"}
+        assert "statistics" not in str(data).lower()
+
+    def test_counting_does_not_change_the_captions(self):
+        editor = make_editor()
+        before = [(c.speaker, c.text, c.start_time, c.end_time) for c in editor.captions]
+
+        editor_statistics(editor)
+        rtf(editor, statistics=True)
+
+        assert before == [(c.speaker, c.text, c.start_time, c.end_time) for c in editor.captions]
+
+
+class TestTheDialog:
+    def test_it_is_off_unless_asked_for(self):
+        assert re.search(r'ui\.checkbox\(\s*"Include speaker statistics", value=False\s*\)', SOURCE)
+
+    def test_it_is_for_transcriptions_only(self):
+        assert re.search(r'if self\.data_format != "srt":\n\s+stats_section = ', SOURCE)
+
+    def test_its_note_is_the_checkboxs_description(self):
+        assert 'f"aria-describedby=c{stats_note.id}"' in SOURCE
+
+    def test_it_is_a_heading_of_its_own(self):
+        block = SOURCE[SOURCE.index('ui.label("Speaker statistics")') :][:200]
+
+        assert "role=heading aria-level=3" in block
+
+    def test_it_shows_for_the_formats_that_have_a_place_for_it(self):
+        assert "stats_section.visible = (\n                                    current_fmt in STATISTICS_FORMATS" in SOURCE
+
+    def test_it_is_asked_for_and_in_a_format_that_has_a_place(self):
+        assert re.search(
+            r"want_stats = bool\(\s*stats_incl is not None\s*and stats_section\.visible\s*and stats_incl\.value",
+            SOURCE,
+        )
+
+    def test_text_is_added_after_the_paragraphs(self):
+        block = SOURCE[SOURCE.index("c = sep_str.join(parts)") :][:300]
+
+        assert "if want_stats:" in block and "statistics_text(" in block
+
+    def test_rtf_is_told(self):
+        assert "statistics=want_stats," in SOURCE
+
+    def test_a_file_beside_for_the_data_formats_in_both_cases(self):
+        assert SOURCE.count("chosen_fmt in STATISTICS_BESIDE") == 2
+        assert SOURCE.count("statistics_sidecar(") >= 3
+
+    def test_a_bulk_sidecar_name_is_one_the_next_files_know_of(self):
+        assert "seen_names[beside[0]] = 0" in SOURCE
+        assert "set(seen_names) | {n for n, _ in files}" in SOURCE
+
+    def test_the_preview_says_what_will_be_added(self):
+        assert "stats_incl.on(\"update:model-value\", lambda: upd_prev())" in SOURCE
+        assert 'out += "\\n\\n(" + statistics_note(' in SOURCE
+
+    def test_nothing_is_sent_anywhere_new(self):
+        block = SOURCE[SOURCE.index("def statistics_note") : SOURCE.index("def download_originals")]
+
+        assert "httpx" not in block and "requests" not in block

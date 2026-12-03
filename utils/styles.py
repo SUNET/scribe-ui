@@ -1709,6 +1709,54 @@ theme_styles = """
     }
 
     /* ── Summary cards (group statistics, Groups) ── */
+    /* The speaker statistics of a transcription: a dialog wider than the
+       information box (a table of ten columns, which scrolls in its own
+       region where it is wider than the card), the same look inside. */
+    .speaker-stats-dialog .q-dialog__inner--minimized > div {
+        max-width: min(60rem, 96vw) !important;
+        width: 100%;
+    }
+    .speaker-stats-card {
+        width: 100%;
+        gap: 1rem;
+    }
+    .speaker-stats-body {
+        gap: 1.25rem;
+    }
+    .speaker-stats-heading {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+    .speaker-stats-sentence {
+        font-size: 1rem;
+        color: var(--color-text-primary);
+    }
+    .speaker-stats-note {
+        font-size: 0.9375rem;
+        line-height: 1.4rem;
+        color: var(--color-text-secondary);
+    }
+    .speaker-stats-figure {
+        font-size: 1.75rem;
+        line-height: 2.25rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+        font-variant-numeric: tabular-nums;
+    }
+    .speaker-stats-method li {
+        margin-bottom: 0.375rem;
+        color: var(--color-text-secondary);
+    }
+    /* Always in view, so focus can go to Close on opening without the card
+       scrolling to its end and hiding the top of what it says. */
+    .speaker-stats-footer {
+        position: sticky;
+        bottom: 0;
+        padding-top: 0.5rem;
+        background: var(--color-bg-surface);
+    }
+
     /* The summary as cards, as the files are on /home on a phone (the
        jobs-card look): side by side as far as they fit, else one above
        the other. */

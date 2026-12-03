@@ -28,6 +28,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 from nicegui import ui
@@ -40,6 +41,7 @@ from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
+from utils.speaker_stats import editor_statistics, statistics_csv, statistics_text
 from utils.styles import default_styles
 
 # The languages a recording can be transcribed in, as the Windows language ids
@@ -348,6 +350,90 @@ RTF_COMMENT_INITIALS = settings.SERVICE_INITIALS
 
 
 
+# Speaker statistics (#215) are an option of a transcription's export, off
+# unless asked for. In a text or an RTF document they are a section at the end;
+# the formats that are data -- JSON, CSV, TSV -- keep to what they are, and the
+# statistics are a CSV file of their own beside them.
+STATISTICS_EMBEDDED = ("txt", "rtf")
+STATISTICS_BESIDE = ("json", "csv", "tsv")
+STATISTICS_FORMATS = STATISTICS_EMBEDDED + STATISTICS_BESIDE
+STATISTICS_SUFFIX = ".speaker-statistics.csv"
+
+
+def statistics_note(fmt: str, bulk: bool, stem: str) -> str:
+    """
+    What the option does for a format, for the line under its checkbox.
+    """
+
+    if fmt in STATISTICS_EMBEDDED:
+        note = "Added at the end of the document."
+    else:
+        name = "the file's name" if bulk else stem
+        note = (
+            f"Saved as a separate CSV file, {name}{STATISTICS_SUFFIX}, "
+            "downloaded with the export in a ZIP file."
+        )
+
+    if bulk:
+        note += (
+            " Speaking time is worked out from each paragraph's start and "
+            "end times, and the file says so."
+        )
+
+    return note
+
+
+def statistics_file_name(main_name: str, taken: set) -> str:
+    """
+    The name of the statistics file that goes with an exported file: its name
+    without the extension and ".speaker-statistics.csv", a number added if the
+    name is taken -- two files in one ZIP never share a name.
+    """
+
+    stem = Path(main_name).stem
+    name = f"{stem}{STATISTICS_SUFFIX}"
+    number = 1
+
+    while name in taken:
+        number += 1
+        name = f"{stem}.speaker-statistics_{number}.csv"
+
+    return name
+
+
+def statistics_sidecar(editor, main_name: str, taken: set) -> tuple:
+    """
+    (name, bytes) of the statistics file for an editor's export: a CSV, for
+    every format that has one beside it.
+    """
+
+    return (
+        statistics_file_name(main_name, taken),
+        statistics_csv(editor_statistics(editor)).encode("utf-8"),
+    )
+
+
+def rtf_statistics(text: str) -> str:
+    """
+    The statistics (utils/speaker_stats.statistics_text) as a section of an
+    RTF document: the title and the name of each block in bold, every line
+    escaped like the rest of the text, and the lot left out of the spelling
+    check -- it is English and names, in a document of any language.
+    """
+
+    out = []
+
+    for line in text.split("\n"):
+        if line and not line.startswith(" "):
+            out.append(r"\b " + rtf_text(line) + r"\b0 ")
+        else:
+            out.append(rtf_text(line))
+
+        out.append(r"\line ")
+
+    return r"{\noproof " + "".join(out) + "}"
+
+
 def download_originals(originals: list[tuple[str, str]]) -> None:
     """
     Download the originals in `originals` ((filename, uuid) pairs): one on
@@ -562,6 +648,7 @@ class ExportMixin:
         edits: bool = False,
         comments: bool = False,
         uncertain: Optional[str] = None,
+        statistics: bool = False,
     ) -> str:
         """
         Export captions to RTF format with proper Unicode handling.
@@ -586,12 +673,16 @@ class ExportMixin:
         the spelling check; without a language nothing is marked, and a clean
         export is what it always was.
 
+        `statistics` adds the speaker statistics (utils/speaker_stats.py) as a
+        section at the end. Off by default, and never in subtitles.
+
         Transcriptions only, for now: subtitles never carry the marks.
         """
 
         if self.data_format == "srt":
             highlights = edits = comments = False
             uncertain = None
+            statistics = False
 
         if uncertain not in RTF_SENSITIVITY_NAMES or not self.has_confidence:
             uncertain = None
@@ -752,7 +843,12 @@ class ExportMixin:
         else:
             rtf_content += rf"\pard\f0\fs20{lang} "
 
-        rtf_content += "".join(parts) + "}"
+        rtf_content += "".join(parts)
+
+        if statistics:
+            rtf_content += rtf_statistics(statistics_text(editor_statistics(self)))
+
+        rtf_content += "}"
 
         return rtf_content
 
@@ -1179,6 +1275,32 @@ class ExportMixin:
                                 )
                                 ui.separator()
 
+                            # Speaker statistics: transcriptions only, and off
+                            # unless asked for -- an export is the transcript
+                            # and nothing else until it is told otherwise.
+                            stats_section = stats_incl = stats_note = None
+
+                            if self.data_format != "srt":
+                                stats_section = ui.column().classes("w-full gap-2")
+                                with stats_section:
+                                    ui.label("Speaker statistics").classes(
+                                        "text-subtitle1 font-semibold"
+                                    ).props("role=heading aria-level=3")
+                                    stats_incl = ui.checkbox(
+                                        "Include speaker statistics", value=False
+                                    )
+                                    stats_note = ui.label("").classes(
+                                        "text-caption"
+                                    ).style(
+                                        "color: var(--color-text-muted); margin-top: -8px;"
+                                    )
+                                    # What it does for the format chosen, read
+                                    # with the checkbox as its description.
+                                    stats_incl.props(
+                                        f"aria-describedby=c{stats_note.id}"
+                                    )
+                                    ui.separator()
+
                         def update_options_visibility():
                             """
                             Show/hide options based on selected format
@@ -1198,6 +1320,18 @@ class ExportMixin:
                             tsv_section.visible = current_fmt == "tsv"
                             json_section.visible = current_fmt == "json"
                             rtf_section.visible = current_fmt == "rtf"
+
+                            if stats_section is not None:
+                                stats_section.visible = (
+                                    current_fmt in STATISTICS_FORMATS
+                                )
+                                stats_note.set_text(
+                                    statistics_note(
+                                        current_fmt,
+                                        is_bulk,
+                                        Path(filename).stem,
+                                    )
+                                )
 
                         fmt.on(
                             "update:model-value", lambda: update_options_visibility()
@@ -1442,6 +1576,15 @@ class ExportMixin:
                             if len(self.captions) > 5:
                                 out += f"\n\n... {len(self.captions)-5} more captions"
 
+                            if (
+                                stats_incl is not None
+                                and stats_incl.value
+                                and fmt.value in STATISTICS_FORMATS
+                            ):
+                                out += "\n\n(" + statistics_note(
+                                    fmt.value, is_bulk, Path(filename).stem
+                                ) + ")"
+
                             import html
 
                             prev.set_content(html.escape(out).replace("\n", "<br>"))
@@ -1484,6 +1627,10 @@ class ExportMixin:
                     # RTF controls
                     rtf_spk_incl.on("update:model-value", lambda: upd_prev())
                     rtf_idx_incl.on("update:model-value", lambda: upd_prev())
+
+                    # Speaker statistics
+                    if stats_incl is not None:
+                        stats_incl.on("update:model-value", lambda: upd_prev())
 
                     upd_prev()
 
@@ -1542,6 +1689,14 @@ class ExportMixin:
                                         parts.append(fmt_ts(cap.end_time, ts_fmt.value))
                                     return " - ".join(parts) if parts else ""
 
+                                # Asked for, and in a format that has a place
+                                # for it (the section's visibility says so).
+                                want_stats = bool(
+                                    stats_incl is not None
+                                    and stats_section.visible
+                                    and stats_incl.value
+                                )
+
                                 def export_one(editor):
                                     """
                                     Export a single editor to string content.
@@ -1576,6 +1731,7 @@ class ExportMixin:
                                                 and rtf_uncertain.value != "off"
                                                 else None
                                             ),
+                                            statistics=want_stats,
                                         )
                                     elif fmt.value == "txt":
                                         parts = []
@@ -1611,6 +1767,11 @@ class ExportMixin:
 
                                             parts.append(p)
                                         c = sep_str.join(parts)
+
+                                        if want_stats:
+                                            c += "\n\n\n" + statistics_text(
+                                                editor_statistics(editor)
+                                            )
                                     elif fmt.value == "csv":
                                         q = csv_qt.value or '"'
                                         d = csv_delim.value or ","
@@ -1760,6 +1921,17 @@ class ExportMixin:
                                             seen_names[base_name] = 0
 
                                         files.append((base_name, content.encode("utf-8")))
+
+                                        if want_stats and chosen_fmt in STATISTICS_BESIDE:
+                                            # Its name counts as taken for the
+                                            # files still to come, too.
+                                            beside = statistics_sidecar(
+                                                beditor,
+                                                base_name,
+                                                set(seen_names) | {n for n, _ in files},
+                                            )
+                                            seen_names[beside[0]] = 0
+                                            files.append(beside)
                                 else:
                                     files = [
                                         (
@@ -1767,6 +1939,13 @@ class ExportMixin:
                                             export_one(self).encode("utf-8"),
                                         )
                                     ]
+
+                                    if want_stats and chosen_fmt in STATISTICS_BESIDE:
+                                        files.append(
+                                            statistics_sidecar(
+                                                self, files[0][0], {files[0][0]}
+                                            )
+                                        )
                             except Exception as e:
                                 ui.notify(f"Export failed: {str(e)}", type="negative", timeout=None, close_button="Close")
                                 return

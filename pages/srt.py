@@ -38,6 +38,7 @@ from utils.srt import (
     TIMELINE_SHOW_KEY,
 )
 from utils.player_controls import PlayerControls
+from utils.speaker_stats_view import SpeakerStatisticsDialog
 from utils.speech_timeline import SpeechTimeline
 from utils.comments_panel import CommentsPanel
 from utils.find_panel import FindPanel
@@ -415,6 +416,20 @@ def create() -> None:
                 ).classes("editor-btn editor-icon").on(
                     "click", info_dialog.open
                 ).tooltip("Information")
+
+                # Who spoke how much. A transcription only: a subtitle file
+                # has no speakers to count. Its own dialog and button rather
+                # than rows of Information -- a table of ten columns does not
+                # fit that box -- and an icon, like the button before it, with
+                # the name for a screen reader and for the pointer.
+                if data_format != "srt":
+                    speaker_statistics = SpeakerStatisticsDialog(editor)
+
+                    ui.button(icon="sym_o_bar_chart").props(
+                        'flat aria-label="Speaker statistics"'
+                    ).classes("editor-btn editor-icon").on(
+                        "click", speaker_statistics.open
+                    ).tooltip("Speaker statistics")
 
                 # The settings that change how the editor behaves while it is
                 # worked in: what follows the recording, the timeline, what is

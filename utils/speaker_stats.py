@@ -1,0 +1,852 @@
+# Copyright (c) 2025-2026 Sunet.
+#
+# This file is part of Sunet Scribe.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+Speaker statistics for a transcription (SUNET/scribe-ui#215).
+
+Who spoke how much, worked out from what the editor already holds: the
+paragraphs with their speakers, the word timings the transcription carries
+and, where it is known, the length of the recording. Nothing is inferred
+beyond that, nothing is stored and nothing is sent to the backend. Pure
+functions, so the dialog and the export (and the tests) draw on the same
+figures: the page only draws them.
+
+The figures are estimates *derived from the transcription and its speaker
+diarisation*, not measurements of the audio, and are said to be so wherever
+they are shown (LIMITATIONS). They describe; they do not assess anyone.
+
+How it is worked out
+--------------------
+
+Turn
+    A run of paragraphs by the same speaker. A paragraph is not a turn: the
+    worker cuts a long turn into paragraphs of about fifty words, and a reader
+    may split one by hand, and neither makes the speaker speak again.
+
+Words
+    The words of the paragraphs' text as it is now, split on white space (the
+    same count as the editor's reading speed). A correction changes it.
+
+Speaking time
+    From the word timings where there are any: the stretches in which the
+    speaker's words are timed, words SPEECH_GAP or less apart counted as one
+    stretch (the same rule as the strip under the video, speech_runs()), so
+    that a breath between two words is not taken out of the speaking. It
+    follows the recording, not the edited text: deleting a word does not give
+    the speaker time back. A paragraph with no timed word is counted from its
+    own start and end, and the figures say which basis was used (`basis`).
+    Time is counted once per speaker, so two paragraphs of one speaker that
+    overlap do not count twice.
+
+Overlapping speech
+    Each speaker gets the whole of their time, so two people speaking at once
+    are both counted for it; the time when more than one is speaking is given
+    as a total of its own (`overlap_seconds`). Speakers' shares of the speaking
+    time are measured against the *sum* of the speakers' times, so they add up
+    to 100 %.
+
+Time without transcribed speech
+    The length of the recording (or, where that is not known, the end of the
+    last paragraph) less the time in which anyone speaks. It is "no
+    transcribed speech", not silence: a filler the model left out, music or
+    a speaker it did not catch is in it.
+
+Turn length
+    From the first timed start to the last timed end of the turn, so a
+    speaker's own pauses inside a turn are part of it.
+
+Paragraphs with no speaker
+    Counted under their own row (the key None, drawn as NO_SPEAKER_LABEL) and
+    never dropped. The editor does not let a speaker be removed, so none are
+    expected; this keeps the totals true if one ever is. The key is None and
+    not the label, so a speaker someone has named "No speaker" is not
+    mistaken for them.
+"""
+
+import csv
+import io
+import math
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+# Words this close together, or closer, are one stretch of speech. The same figure
+# as the strip under the video (SRTEditor.speech_runs), so the two agree.
+SPEECH_GAP = 0.3
+
+NO_SPEAKER_LABEL = "No speaker"
+
+NBSP = " "
+
+# What the figures are, said wherever they are shown (see the module text).
+LIMITATIONS = (
+    "These figures are estimates derived from the transcription and its "
+    "speaker diarisation, not measurements of the audio.",
+    "Wrong speaker assignments, inaccurate timestamps, transcription errors "
+    "and whether the transcription is verbatim or not can all change them.",
+    "They describe the transcript. They are not an assessment of anyone's "
+    "behaviour.",
+)
+
+# How the figures are worked out, in short, for the dialog and the export.
+METHOD = (
+    "A turn is a run of paragraphs by the same speaker.",
+    "Words are counted in the text as it is now.",
+    "Speaking time is the time in which the speaker's words are timed, words "
+    "0.3 s or less apart counted as one stretch. Where a paragraph has no "
+    "timed words, its own start and end are used.",
+    "Overlapping speech counts in full for every speaker in it, and is also "
+    "given as a total of its own. Shares of speaking time are shares of the "
+    "sum of the speakers' times.",
+    "Time without transcribed speech is the length of the recording less the "
+    "time in which anyone speaks. It is not silence: it can hold music, noise "
+    "or speech the model did not transcribe.",
+)
+
+BASIS_WORDS = "words"
+BASIS_PARAGRAPHS = "paragraphs"
+BASIS_MIXED = "mixed"
+
+BASIS_TEXT = {
+    BASIS_WORDS: "Speaking time is from the word timings.",
+    BASIS_PARAGRAPHS: (
+        "Speaking time is from the paragraphs' own start and end times: the "
+        "word timings were not available."
+    ),
+    BASIS_MIXED: (
+        "Speaking time is from the word timings where a paragraph has them "
+        "and from its own start and end where it has none."
+    ),
+}
+
+LENGTH_MEDIA = "media"
+LENGTH_TRANSCRIPT = "transcript"
+
+LENGTH_TEXT = {
+    LENGTH_MEDIA: "the length of the recording",
+    LENGTH_TRANSCRIPT: (
+        "the end of the last paragraph (the length of the recording is not "
+        "known)"
+    ),
+}
+
+Interval = Tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Row:
+    """
+    One speaker's figures. A share is a fraction of 1 and None where there
+    is nothing to measure it against.
+    """
+
+    speaker: Optional[str]
+    turns: int
+    words: int
+    seconds: float
+    turn_seconds: float
+    timed_turns: int
+    turn_share: Optional[float]
+    word_share: Optional[float]
+    time_share: Optional[float]
+
+    @property
+    def label(self) -> str:
+        return speaker_label(self.speaker)
+
+    @property
+    def words_per_turn(self) -> Optional[float]:
+        return self.words / self.turns if self.turns else None
+
+    @property
+    def words_per_minute(self) -> Optional[float]:
+        return self.words / (self.seconds / 60) if self.seconds > 0 else None
+
+    @property
+    def average_turn_seconds(self) -> Optional[float]:
+        return self.turn_seconds / self.timed_turns if self.timed_turns else None
+
+
+@dataclass(frozen=True)
+class Statistics:
+    """
+    The whole transcript: a row per speaker, most speaking time first and
+    paragraphs with no speaker last, and the totals.
+    """
+
+    rows: Tuple[Row, ...]
+    turns: int
+    words: int
+    speaking_seconds: float
+    overlap_seconds: float
+    no_speech_seconds: float
+    length_seconds: float
+    length_basis: str
+    basis: str
+    untimed_paragraphs: int
+    paragraphs: int
+
+    @property
+    def speakers(self) -> int:
+        """
+        How many speakers there are, not counting paragraphs with none.
+        """
+
+        return sum(1 for row in self.rows if row.speaker is not None)
+
+    @property
+    def words_per_turn(self) -> Optional[float]:
+        return self.words / self.turns if self.turns else None
+
+    @property
+    def words_per_minute(self) -> Optional[float]:
+        return (
+            self.words / (self.speaking_seconds / 60)
+            if self.speaking_seconds > 0
+            else None
+        )
+
+    @property
+    def average_turn_seconds(self) -> Optional[float]:
+        timed = sum(row.timed_turns for row in self.rows)
+
+        return sum(row.turn_seconds for row in self.rows) / timed if timed else None
+
+
+def speaker_key(speaker) -> Optional[str]:
+    """
+    The key a paragraph's speaker is counted under: the name as it is, or
+    None for none -- a name that is empty or only white space, or not a name
+    at all.
+    """
+
+    if isinstance(speaker, str) and speaker.strip():
+        return speaker
+
+    return None
+
+
+def speaker_label(speaker: Optional[str]) -> str:
+    """
+    A speaker as drawn: their name, or NO_SPEAKER_LABEL for the key None.
+    """
+
+    return NO_SPEAKER_LABEL if speaker is None else speaker
+
+
+def _interval(start, end) -> Optional[Interval]:
+    """
+    A usable stretch of time, or None: both ends numbers, finite, and the
+    end not before the start. The word payload comes from the backend, and
+    float() accepts "inf" and "nan".
+    """
+
+    try:
+        first, last = float(start), float(end)
+    except (TypeError, ValueError):
+        return None
+
+    if not (math.isfinite(first) and math.isfinite(last)) or last < first:
+        return None
+
+    return first, last
+
+
+def paragraph_intervals(caption, timed_words: Callable) -> Tuple[List[Interval], bool]:
+    """
+    When a paragraph is spoken, as stretches of time, and whether that is
+    from its words: the timed words that belong to it, or, where it has none,
+    its own start and end. Nothing for a paragraph with no usable timing.
+    """
+
+    found: List[Interval] = []
+
+    for word in timed_words(caption) or ():
+        if isinstance(word, dict) and "s" in word and "e" in word:
+            spoken = _interval(word["s"], word["e"])
+
+            if spoken:
+                found.append(spoken)
+
+    if found:
+        return found, True
+
+    own = _interval(caption.get_start_seconds(), caption.get_end_seconds())
+
+    if own and own[1] > own[0]:
+        return [own], False
+
+    return [], False
+
+
+def merge(intervals: Iterable[Interval], gap: float = SPEECH_GAP) -> List[Interval]:
+    """
+    Stretches of time joined where `gap` or less apart (or overlapping),
+    in order.
+    """
+
+    merged: List[List[float]] = []
+
+    for start, end in sorted(intervals):
+        if merged and start - merged[-1][1] <= gap:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+
+    return [(start, end) for start, end in merged]
+
+
+def measure(intervals: Iterable[Interval]) -> float:
+    return sum(end - start for start, end in intervals)
+
+
+def coverage(by_speaker: Iterable[Sequence[Interval]]) -> Tuple[float, float]:
+    """
+    How much time is spoken in at all, and how much by more than one speaker
+    at once, from each speaker's own merged stretches. Stretches that only
+    touch do not overlap.
+    """
+
+    events: List[Tuple[float, int]] = []
+
+    for intervals in by_speaker:
+        for start, end in intervals:
+            events.append((start, 1))
+            events.append((end, -1))
+
+    # At one moment an end comes before a start: a stretch that ends where
+    # another begins is not an overlap.
+    events.sort()
+
+    active = 0
+    spoken = 0.0
+    overlapped = 0.0
+    before = 0.0
+
+    for moment, change in events:
+        if active >= 1:
+            spoken += moment - before
+
+        if active >= 2:
+            overlapped += moment - before
+
+        active += change
+        before = moment
+
+    return spoken, overlapped
+
+
+def share(part: float, whole: float) -> Optional[float]:
+    return part / whole if whole > 0 else None
+
+
+_START = object()
+
+
+def speaker_statistics(
+    captions: Sequence,
+    timed_words: Callable = lambda caption: (),
+    media_seconds: Optional[float] = None,
+) -> Statistics:
+    """
+    The statistics for a transcription.
+
+    `captions` are its paragraphs (speaker, text, start and end), in order.
+    `timed_words(caption)` gives the timed words that belong to a paragraph
+    (SRTEditor.caption_words), and nothing where there are none. `media_seconds`
+    is the length of the recording where it is known.
+    """
+
+    order: List[Optional[str]] = []
+    turns: Dict[Optional[str], int] = {}
+    timed_turns: Dict[Optional[str], int] = {}
+    turn_seconds: Dict[Optional[str], float] = {}
+    words: Dict[Optional[str], int] = {}
+    spoken: Dict[Optional[str], List[Interval]] = {}
+
+    paragraphs = 0
+    untimed = 0
+    from_words = 0
+    from_own = 0
+    latest_end = 0.0
+
+    turn_key: object = _START
+    turn_start: Optional[float] = None
+    turn_end: Optional[float] = None
+
+    def close() -> None:
+        if turn_start is not None and turn_end is not None:
+            timed_turns[turn_key] = timed_turns.get(turn_key, 0) + 1
+            turn_seconds[turn_key] = turn_seconds.get(turn_key, 0.0) + (
+                turn_end - turn_start
+            )
+
+    for caption in captions:
+        key = speaker_key(caption.speaker)
+        paragraphs += 1
+
+        if key not in turns:
+            order.append(key)
+            turns[key] = 0
+            words[key] = 0
+            spoken[key] = []
+
+        # A new turn begins where the speaker changes.
+        if turn_key is _START or key != turn_key:
+            if turn_key is not _START:
+                close()
+
+            turns[key] += 1
+            turn_key = key
+            turn_start = turn_end = None
+
+        words[key] += len((caption.text or "").split())
+
+        intervals, from_word_times = paragraph_intervals(caption, timed_words)
+
+        if not intervals:
+            untimed += 1
+            continue
+
+        if from_word_times:
+            from_words += 1
+        else:
+            from_own += 1
+
+        spoken[key].extend(intervals)
+
+        first = min(start for start, _ in intervals)
+        last = max(end for _, end in intervals)
+        latest_end = max(latest_end, last)
+        turn_start = first if turn_start is None else min(turn_start, first)
+        turn_end = last if turn_end is None else max(turn_end, last)
+
+    if turn_key is not _START:
+        close()
+
+    merged = {key: merge(spoken[key]) for key in order}
+    seconds = {key: measure(merged[key]) for key in order}
+    speaking = sum(seconds.values())
+    covered, overlapped = coverage(merged.values())
+
+    total_turns = sum(turns.values())
+    total_words = sum(words.values())
+
+    # The length the time without speech is taken from.
+    media = None
+
+    if media_seconds is not None:
+        known = _interval(0, media_seconds)
+        media = known[1] if known and known[1] > 0 else None
+
+    if media is not None:
+        length, length_basis = max(media, latest_end), LENGTH_MEDIA
+    else:
+        length, length_basis = latest_end, LENGTH_TRANSCRIPT
+
+    if from_words and from_own:
+        basis = BASIS_MIXED
+    elif from_own:
+        basis = BASIS_PARAGRAPHS
+    else:
+        basis = BASIS_WORDS
+
+    rows = [
+        Row(
+            speaker=key,
+            turns=turns[key],
+            words=words[key],
+            seconds=seconds[key],
+            turn_seconds=turn_seconds.get(key, 0.0),
+            timed_turns=timed_turns.get(key, 0),
+            turn_share=share(turns[key], total_turns),
+            word_share=share(words[key], total_words),
+            time_share=share(seconds[key], speaking),
+        )
+        for key in order
+    ]
+
+    # Most speaking time first (then most words, then who spoke first), and
+    # paragraphs with no speaker last wherever they come.
+    position = {key: at for at, key in enumerate(order)}
+    rows.sort(
+        key=lambda row: (
+            row.speaker is None,
+            -row.seconds,
+            -row.words,
+            position[row.speaker],
+        )
+    )
+
+    return Statistics(
+        rows=tuple(rows),
+        turns=total_turns,
+        words=total_words,
+        speaking_seconds=speaking,
+        overlap_seconds=overlapped,
+        no_speech_seconds=max(0.0, length - covered),
+        length_seconds=length,
+        length_basis=length_basis,
+        basis=basis,
+        untimed_paragraphs=untimed,
+        paragraphs=paragraphs,
+    )
+
+
+def editor_statistics(editor) -> Statistics:
+    """
+    The statistics for what an editor holds now: its paragraphs as they have
+    been corrected, with the word timings and the length of the recording it
+    has, if any.
+    """
+
+    return speaker_statistics(
+        editor.captions,
+        editor.caption_words,
+        getattr(editor, "media_seconds", None),
+    )
+
+
+# -- How the figures are written ---------------------------------------------
+
+
+def _half_up(value: float, decimals: int) -> str:
+    quantum = Decimal(1).scaleb(-decimals)
+
+    return str(Decimal(repr(float(value))).quantize(quantum, rounding=ROUND_HALF_UP))
+
+
+def percent(fraction: Optional[float]) -> str:
+    """
+    A share as a percentage with one decimal ("42.3 %"), or a dash where there
+    is nothing to measure it against.
+    """
+
+    if fraction is None:
+        return "–"
+
+    return f"{_half_up(fraction * 100, 1)}{NBSP}%"
+
+
+def number(value: Optional[float], decimals: int = 1) -> str:
+    """
+    A figure with the given decimals, half up, or a dash.
+    """
+
+    if value is None:
+        return "–"
+
+    return _half_up(value, decimals)
+
+
+def clock(seconds: Optional[float]) -> str:
+    """
+    A duration as a player shows it: "3:07", or "1:02:03" from an hour.
+    """
+
+    if seconds is None:
+        return "–"
+
+    total = max(0, int(round(seconds)))
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+
+    return f"{minutes}:{secs:02d}"
+
+
+def count(value: int, noun: str) -> str:
+    """
+    "1 turn", "3 turns".
+    """
+
+    return f"{value}{NBSP}{noun}" if value == 1 else f"{value}{NBSP}{noun}s"
+
+
+TABLE_HEADERS = (
+    "Speaker",
+    "Turns",
+    "Turns, %",
+    "Words",
+    "Words, %",
+    "Words per turn",
+    "Speaking time",
+    "Speaking time, %",
+    "Words per minute",
+    "Average turn",
+)
+
+
+def figures(row: Row) -> list:
+    """
+    A speaker's figures in the order of the table's columns, as numbers.
+    """
+
+    return [
+        row.turns,
+        row.turn_share,
+        row.words,
+        row.word_share,
+        row.words_per_turn,
+        row.seconds,
+        row.time_share,
+        row.words_per_minute,
+        row.average_turn_seconds,
+    ]
+
+
+def whole_transcript(stats: Statistics) -> Row:
+    """
+    The whole transcript as one more row, for the last line of a table: every
+    share is the whole of it, or nothing where there is nothing to measure.
+    """
+
+    return Row(
+        speaker="All speakers",
+        turns=stats.turns,
+        words=stats.words,
+        seconds=stats.speaking_seconds,
+        turn_seconds=sum(row.turn_seconds for row in stats.rows),
+        timed_turns=sum(row.timed_turns for row in stats.rows),
+        turn_share=1.0 if stats.turns else None,
+        word_share=1.0 if stats.words else None,
+        time_share=1.0 if stats.speaking_seconds > 0 else None,
+    )
+
+
+def table_rows(stats: Statistics) -> List[List[str]]:
+    """
+    The table for a person: a row per speaker and one for the whole
+    transcript. Every cell is text; the first is a name and is not to be
+    taken for markup by whatever draws it.
+    """
+
+    def cells(row: Row) -> List[str]:
+        return [
+            row.label,
+            str(row.turns),
+            percent(row.turn_share),
+            str(row.words),
+            percent(row.word_share),
+            number(row.words_per_turn),
+            clock(row.seconds),
+            percent(row.time_share),
+            number(row.words_per_minute, 0),
+            clock(row.average_turn_seconds),
+        ]
+
+    return [cells(row) for row in stats.rows] + [cells(whole_transcript(stats))]
+
+
+def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
+    """
+    The figures that belong to the whole transcript and not to a speaker, as
+    (name, value) pairs.
+    """
+
+    return [
+        ("Speakers", str(stats.speakers)),
+        ("Paragraphs", str(stats.paragraphs)),
+        ("Overlapping speech", clock(stats.overlap_seconds)),
+        ("Time without transcribed speech", clock(stats.no_speech_seconds)),
+        ("Length", clock(stats.length_seconds)),
+    ]
+
+
+def basis_notes(stats: Statistics) -> List[str]:
+    """
+    What the figures of this transcript rest on, as far as it differs from
+    one to the next: where the speaking time comes from, what is left out of
+    it, and what the time without transcribed speech is measured against.
+    """
+
+    lines = [BASIS_TEXT[stats.basis]]
+
+    if stats.untimed_paragraphs:
+        lines.append(
+            f"{count(stats.untimed_paragraphs, 'paragraph')} had no timing and "
+            "is not in any time."
+        )
+
+    lines.append(
+        "Time without transcribed speech is measured against "
+        f"{LENGTH_TEXT[stats.length_basis]}."
+    )
+
+    return lines
+
+
+def notes(stats: Statistics) -> List[str]:
+    """
+    What a reader needs to know to read the figures: the basis they rest on,
+    what is left out, how they are worked out and what they are not.
+    """
+
+    return [*basis_notes(stats), *METHOD, *LIMITATIONS]
+
+
+def summary_sentence(stats: Statistics) -> str:
+    """
+    One sentence for the top of the dialog: how many speakers, who spoke most.
+    """
+
+    if not stats.paragraphs:
+        return "There is nothing in the transcript to count."
+
+    parts = [
+        f"{count(stats.speakers, 'speaker')}, "
+        f"{count(stats.turns, 'turn')} and {count(stats.words, 'word')}."
+    ]
+
+    if stats.speaking_seconds > 0 and stats.rows:
+        top = stats.rows[0]
+        parts.append(
+            f"Most speaking time: {top.label}, {clock(top.seconds)} "
+            f"({percent(top.time_share)})."
+        )
+
+    return " ".join(parts)
+
+
+# -- Export -------------------------------------------------------------------
+
+# A cell that starts with one of these is a formula to a spreadsheet.
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_cell(value) -> str:
+    """
+    A text for a CSV cell that a spreadsheet will not take for a formula: a
+    speaker's name is typed by the reader, and "=HYPERLINK(...)" is a name
+    like any other. A single quote in front is what spreadsheets show as
+    nothing and treat as "this is text".
+    """
+
+    text = str(value)
+
+    return "'" + text if text.startswith(FORMULA_STARTS) else text
+
+
+def statistics_csv(stats: Statistics) -> str:
+    """
+    The statistics as a CSV file, for the file beside an export: the table
+    (numbers, no units or non-breaking spaces, so a spreadsheet reads them),
+    then the figures of the whole transcript, then the notes. Names go
+    through csv_cell().
+    """
+
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+
+    writer.writerow(
+        [
+            "Speaker",
+            "Turns",
+            "Turns (share)",
+            "Words",
+            "Words (share)",
+            "Words per turn",
+            "Speaking time (s)",
+            "Speaking time (share)",
+            "Words per minute",
+            "Average turn (s)",
+        ]
+    )
+
+    def plain(value: Optional[float], decimals: int) -> str:
+        return "" if value is None else _half_up(value, decimals)
+
+    def line(row: Row) -> None:
+        writer.writerow(
+            [
+                csv_cell(row.label),
+                row.turns,
+                plain(row.turn_share, 4),
+                row.words,
+                plain(row.word_share, 4),
+                plain(row.words_per_turn, 1),
+                plain(row.seconds, 1),
+                plain(row.time_share, 4),
+                plain(row.words_per_minute, 0),
+                plain(row.average_turn_seconds, 1),
+            ]
+        )
+
+    for row in stats.rows:
+        line(row)
+
+    line(whole_transcript(stats))
+
+    writer.writerow([])
+    writer.writerow(["Measure", "Value"])
+    writer.writerow(["Speakers", stats.speakers])
+    writer.writerow(["Paragraphs", stats.paragraphs])
+    writer.writerow(["Paragraphs with no timing", stats.untimed_paragraphs])
+    writer.writerow(["Overlapping speech (s)", plain(stats.overlap_seconds, 1)])
+    writer.writerow(
+        ["Time without transcribed speech (s)", plain(stats.no_speech_seconds, 1)]
+    )
+    writer.writerow(["Length (s)", plain(stats.length_seconds, 1)])
+    writer.writerow(["Speaking time basis", stats.basis])
+    writer.writerow(["Length basis", stats.length_basis])
+
+    writer.writerow([])
+    writer.writerow(["Note"])
+
+    for line_of_text in notes(stats):
+        writer.writerow([line_of_text])
+
+    return out.getvalue()
+
+
+def statistics_text(stats: Statistics) -> str:
+    """
+    The statistics as plain text, to be put into a text export: a heading,
+    one block per speaker, the whole transcript and the notes. Written as
+    lines and not as a table, since a text file has no columns to keep.
+    """
+
+    out = ["Speaker statistics", ""]
+
+    for row in stats.rows:
+        out.append(row.label)
+        out.append(f"  Turns: {row.turns} ({percent(row.turn_share)})")
+        out.append(f"  Words: {row.words} ({percent(row.word_share)})")
+        out.append(f"  Words per turn: {number(row.words_per_turn)}")
+        out.append(
+            f"  Speaking time: {clock(row.seconds)} ({percent(row.time_share)})"
+        )
+        out.append(f"  Words per minute: {number(row.words_per_minute, 0)}")
+        out.append(f"  Average turn: {clock(row.average_turn_seconds)}")
+        out.append("")
+
+    out.append("All speakers")
+
+    for name, value in totals_lines(stats):
+        out.append(f"  {name}: {value}")
+
+    out.append(f"  Turns: {stats.turns}")
+    out.append(f"  Words: {stats.words}")
+    out.append(f"  Speaking time: {clock(stats.speaking_seconds)}")
+    out.append("")
+    out.append("How to read these figures")
+
+    for line_of_text in notes(stats):
+        out.append(f"  {line_of_text}")
+
+    return "\n".join(out)
