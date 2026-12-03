@@ -317,11 +317,9 @@ async def index(request: Request) -> None:
                                         "text-h6"
                                     ).props("role=heading aria-level=2")
                                 ui.label(
-                                    "Your passphrase is easy to guess. If a copy of your "
-                                    "stored encryption key ever leaked, it could be "
-                                    "cracked and your files read. We strongly recommend "
-                                    "that you reset your encryption keys and choose a "
-                                    "stronger passphrase."
+                                    "Your passphrase is easy to guess. We strongly "
+                                    "recommend that you reset your encryption keys and "
+                                    "choose a stronger passphrase."
                                 ).classes("text-body2").style("margin-bottom: 16px;")
                                 # What resetting costs, set apart: the one thing
                                 # to read before pressing the red button.

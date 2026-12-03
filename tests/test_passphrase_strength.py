@@ -632,6 +632,8 @@ class TestTheUnlockingPage:
     def test_the_advice_says_what_resetting_costs_and_lets_the_reader_go_on(self):
         dialog = unlocking_dialog()
         advice = dialog[dialog.index("def weak_passphrase_dialog") : dialog.index("async def verify_encryption_password")]
+        # Adjacent string literals are one sentence: join them before reading.
+        advice = re.sub(r'"\s*\n\s*"', "", advice)
 
         assert "persistent" in advice
         assert "strongly recommend" in advice
