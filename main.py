@@ -304,35 +304,55 @@ async def index(request: Request) -> None:
                         with ui.dialog().props(
                             'persistent aria-label="Your passphrase is weak"'
                         ) as weak_dialog:
-                            with ui.card():
-                                ui.label("Your passphrase is weak").classes(
-                                    "text-h6"
-                                ).props("role=heading aria-level=2")
+                            with ui.card().style(
+                                "width: 520px; max-width: 92vw; padding: 24px;"
+                            ):
+                                with ui.row().classes("items-center no-wrap").style(
+                                    "gap: 12px; margin-bottom: 12px;"
+                                ):
+                                    ui.icon("warning", size="32px").props(
+                                        'color=orange aria-hidden="true"'
+                                    )
+                                    ui.label("Your passphrase is weak").classes(
+                                        "text-h6"
+                                    ).props("role=heading aria-level=2")
                                 ui.label(
                                     "Your passphrase is easy to guess. If a copy of your "
                                     "stored encryption key ever leaked, it could be "
                                     "cracked and your files read. We strongly recommend "
                                     "that you reset your encryption keys and choose a "
                                     "stronger passphrase."
-                                ).classes("text-subtitle2").style(
-                                    "margin-bottom: 10px;"
-                                )
-                                ui.label(
-                                    "Resetting permanently deletes all your previously "
-                                    "encrypted files and cannot be undone. If you have "
-                                    "files you need, download them first and then reset."
-                                ).classes("text-subtitle2").style(
-                                    "margin-bottom: 10px;"
-                                )
-                                with ui.row().classes("justify-between w-full"):
+                                ).classes("text-body2").style("margin-bottom: 16px;")
+                                # What resetting costs, set apart: the one thing
+                                # to read before pressing the red button.
+                                with ui.column().style(
+                                    "gap: 4px; margin-bottom: 20px; padding-left: 12px;"
+                                    " border-left: 4px solid var(--color-text-danger);"
+                                ):
+                                    ui.label("Resetting cannot be undone").classes(
+                                        "text-subtitle2"
+                                    ).style("font-weight: 600;")
+                                    ui.label(
+                                        "Resetting permanently deletes all your previously "
+                                        "encrypted files and cannot be undone. If you have "
+                                        "files you need, download them first and then reset."
+                                    ).classes("text-body2")
+                                with ui.row().classes(
+                                    "justify-between items-center w-full no-wrap"
+                                ).style("gap: 8px;"):
+                                    # Flat, so the dark theme styles it, with a
+                                    # border in the text's own colour to keep it
+                                    # visible beside the filled red button.
                                     ui.button(
-                                        "Continue with this passphrase",
+                                        "Keep passphrase",
                                         on_click=lambda: ui.navigate.to("/home"),
-                                    ).props("color=black").style("margin-top: 10px;")
+                                    ).props("flat color=black").style(
+                                        "border: 1px solid currentColor;"
+                                    )
                                     ui.button(
-                                        "Reset and choose a stronger one",
+                                        "Reset passphrase",
                                         on_click=lambda: reset_password(),
-                                    ).props("color=red").style("margin-top: 10px;")
+                                    ).props("color=red")
 
                         weak_dialog.open()
 
