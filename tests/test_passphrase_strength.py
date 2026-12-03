@@ -679,3 +679,79 @@ class TestHintsForChoosing:
 
         assert "<li>a &lt;b&gt; &amp; c</li>" in drawn["html"]
         assert module.HINTS_TITLE in drawn["html"]
+
+
+class TestTheSettingDialogIsTheBigOne:
+    """
+    The setting dialog has the hints, two fields and the meter, so it has a
+    size of its own, and it never scrolls: its height is what it needs with
+    its error line showing (measured in a browser), as a minimum rather than a
+    limit. The weak, help and reset dialogs share a smaller size of their own,
+    and the unlock dialog stays a plain card.
+    """
+
+    HELPERS = (ROOT / "utils" / "helpers.py").read_text()
+
+    def test_the_style_fixes_width_and_height_and_never_scrolls(self):
+        style = module.DIALOG_STYLE
+
+        assert "width: 520px" in style
+        assert f"min-height: {module.DIALOG_HEIGHT}" in style
+        assert module.DIALOG_HEIGHT == "700px"
+        assert "overflow" not in style
+        assert "max-height" not in style
+        assert "flex-direction: column" in style
+
+    def test_the_button_sits_at_the_bottom(self):
+        assert module.BOTTOM == "margin-top: auto;"
+
+    def test_the_setting_dialog_uses_the_card(self):
+        start = MAIN.index('aria-label="Set your encryption passphrase"')
+
+        assert "with dialog_card():" in MAIN[start : start + 400]
+        assert "BOTTOM + " in setting_dialog()
+
+    def test_the_notice_style_is_one_size_and_never_scrolls(self):
+        style = module.NOTICE_STYLE
+
+        assert "width: 520px" in style
+        assert f"min-height: {module.NOTICE_HEIGHT}" in style
+        assert module.NOTICE_HEIGHT == "340px"
+        assert "overflow" not in style and "max-height" not in style
+
+    @pytest.mark.parametrize(
+        "label",
+        [
+            "Your passphrase is weak",
+            "Help with Encryption Passphrase",
+        ],
+    )
+    def test_the_notice_dialogs_in_main_use_the_notice_card(self, label):
+        start = MAIN.index(f'aria-label="{label}"')
+        opening = MAIN[start : start + 500]
+
+        assert "with notice_card():" in opening
+        assert "ui.card()" not in opening
+
+    def test_the_unlock_dialog_keeps_a_plain_card(self):
+        """Little in it, so a tall box looked wrong: it stays as it was."""
+
+        start = MAIN.index('aria-label="Enter your encryption passphrase"')
+        opening = MAIN[start : start + 400]
+
+        assert "with ui.card():" in opening
+        assert "_card()" not in opening
+
+    def test_the_reset_confirmation_uses_the_notice_card(self):
+        start = self.HELPERS.index('aria-label="Reset encryption passphrase"')
+
+        assert "with notice_card():" in self.HELPERS[start : start + 200]
+
+    def test_the_buttons_of_the_notices_sit_at_the_bottom(self):
+        weak = MAIN[MAIN.index('aria-label="Your passphrase is weak"') :]
+        help_ = MAIN[MAIN.index('aria-label="Help with Encryption Passphrase"') :]
+        reset = self.HELPERS[self.HELPERS.index('aria-label="Reset encryption passphrase"') :]
+
+        assert 'style("gap: 8px; " + BOTTOM)' in weak[:3500]
+        assert ".style(\n                                    BOTTOM" in help_[:1500]
+        assert ".style(BOTTOM)" in reset[:1200]

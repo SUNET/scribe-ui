@@ -411,6 +411,8 @@ The level is in words (label "Passphrase strength: Weak/Good/Strong" and a line)
 
 **Hints for choosing** (`HINTS`, `hints()`) are drawn above the first field of the setting dialog: the method only (password manager, unrelated words, aim for Strong on the meter, longer over clever, avoid personal words and well-known phrases, no reuse, cannot be recovered), never an example phrase.
 
+**The setting dialog is the big one, and never scrolls.** Only "Set your encryption passphrase" is drawn with `dialog_card()`: 520 px wide and a `min-height` of `DIALOG_HEIGHT` (700 px), a flex column whose button sits at the bottom (`BOTTOM`). 700 px is what it needs with its longest refusal showing (623 px without, 691 px with; measured in Chrome), so it does not scroll or grow when an error appears. Do not add `overflow` or `max-height` to the style; if the dialog gets taller, raise `DIALOG_HEIGHT`. A window shorter than about 750 px is capped by Quasar, which then scrolls the card. The weak-passphrase, help and reset dialogs are one size too, smaller: `notice_card()`, 520 px wide and a `min-height` of `NOTICE_HEIGHT` (340 px, which the tallest of them, the weak one, needs: 338 px; measured in Chrome), buttons at the bottom (`BOTTOM`), no scrolling. If one of them gets taller, raise `NOTICE_HEIGHT` for all three. The unlock dialog is a plain `ui.card()`, as it was: with one field in it a tall box looked wrong (tried, and taken back).
+
 Not done, on purpose: no "suggest a passphrase" (a password manager does it better, and `autocomplete=new-password` is kept so it offers), no maximum length, nothing blocks paste. The lists catch the obvious, not everything: a famous line, a pet's name or a street are not known to them.
 
 ## User settings (`pages/user.py`)

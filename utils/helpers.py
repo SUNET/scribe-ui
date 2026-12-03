@@ -22,6 +22,7 @@ from typing import Optional
 import httpx
 from nicegui import app, ui
 from utils.crypto import _derive_key, decrypt_string, encrypt_string, get_browser_id
+from utils.passphrase_strength import BOTTOM, notice_card
 from utils.settings import get_settings
 from utils.token import get_auth_header
 
@@ -166,13 +167,13 @@ def reset_password() -> None:
             ui.notify("Failed to reset encryption passphrase.", color="negative", timeout=None, close_button="Close")
 
     with ui.dialog().props('aria-label="Reset encryption passphrase"') as dialog:
-        with ui.card():
+        with notice_card():
             ui.label("Reset encryption passphrase").classes("text-h6").props("role=heading aria-level=2")
             ui.label(
                 "Are you sure you want to reset your encryption passphrase? This will remove all your files and cannot be undone."
             ).classes("text-subtitle2").style("margin-bottom: 10px;")
 
-            with ui.row().classes("justify-between w-full"):
+            with ui.row().classes("justify-between w-full").style(BOTTOM):
                 ui.button(
                     "Cancel",
                     on_click=lambda: ui.navigate.to("/"),

@@ -53,20 +53,51 @@ EMPTY_HINT = (
     "you don't normally use together. Not a quote or a song line."
 )
 
+# Every dialog about the encryption passphrase (set, unlock, help, weak, reset)
+# is the same size, so the reader is not shown a different box at each step.
+# A column, so each dialog's buttons can sit at the bottom (BOTTOM). A minimum
+# height and no scrolling of its own: the height is what the tallest one (the
+# setting dialog, with its error line showing) needs, so none of them scrolls.
+DIALOG_HEIGHT = "700px"
+DIALOG_STYLE = (
+    "display: flex; flex-direction: column; padding: 24px;"
+    f" width: 520px; max-width: 92vw; min-height: {DIALOG_HEIGHT};"
+)
+BOTTOM = "margin-top: auto;"
+
+# The three dialogs that tell the reader something and ask what to do (the
+# passphrase is weak, help with it, reset it) are one size too, smaller: the
+# height is what the tallest of them needs.
+NOTICE_HEIGHT = "340px"
+NOTICE_STYLE = (
+    "display: flex; flex-direction: column; padding: 24px;"
+    f" width: 520px; max-width: 92vw; min-height: {NOTICE_HEIGHT};"
+)
+
+
+def notice_card() -> ui.card:
+    """The card for the weak-passphrase, help and reset dialogs."""
+
+    return ui.card().style(NOTICE_STYLE)
+
+
+def dialog_card() -> ui.card:
+    """The card for a passphrase dialog, the one size for all of them."""
+
+    return ui.card().style(DIALOG_STYLE)
+
+
 # How to choose a passphrase, said where one is set. The method and never an
 # example phrase: an example in the page is the one that gets used. Aimed at
 # "Strong" on the meter, which is what the meter measures.
 HINTS_TITLE = "Choosing a passphrase"
 HINTS = (
-    "Let your password manager generate one, or choose four or more words that "
+    "Let your password manager generate one, or use four or more words that "
     "have nothing to do with each other. Aim for Strong on the meter.",
-    "Longer is better than clever: adding digits or symbols to a short "
-    "passphrase adds little.",
-    "Avoid your name, user name or e-mail, dates, your university or town, and "
-    "quotes, song lines or other well-known phrases.",
+    "Avoid your name, user name or e-mail, dates, your university or town, "
+    "and quotes or song lines.",
     "Don't reuse a passphrase from anywhere else.",
-    "It can't be recovered. If you lose it, your encrypted files are lost, so "
-    "keep it in a password manager.",
+    "It can't be recovered. Keep it in a password manager.",
 )
 
 # What the page says when it will not set a passphrase, by the reason the

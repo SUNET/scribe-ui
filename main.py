@@ -37,7 +37,10 @@ from utils.token import (
     get_token_is_valid,
 )
 from utils.passphrase_strength import (
+    BOTTOM,
     MIN_LENGTH,
+    dialog_card,
+    notice_card,
     head_html as passphrase_head,
     hints,
     is_weak,
@@ -204,15 +207,13 @@ async def index(request: Request) -> None:
             with ui.dialog().props(
                 'aria-label="Set your encryption passphrase"'
             ) as dialog:
-                with ui.card():
+                with dialog_card():
                     ui.label("Set your encryption passphrase").classes("text-h6").props(
                         "role=heading aria-level=2"
                     )
                     ui.label(
-                        "This passphrase will be used to encrypt your files. It cannot be recovered if lost."
-                    ).classes("text-subtitle2").style("margin-bottom: 10px;")
-                    ui.label(
-                        f"The passphrase must be at least {MIN_LENGTH} characters long."
+                        "This passphrase will be used to encrypt your files. "
+                        f"Use at least {MIN_LENGTH} characters."
                     ).classes("text-subtitle2").style("margin-bottom: 10px;")
                     hints()
                     # input-class marks the field for the strength meter
@@ -277,7 +278,9 @@ async def index(request: Request) -> None:
                     ui.button(
                         "Set Passphrase",
                         on_click=set_encryption_password,
-                    ).props("color=black").style("margin-top: 10px;")
+                    ).props("color=black").style(
+                        BOTTOM + " align-self: flex-start;"
+                    )
                 dialog.open()
         else:
             with ui.dialog().props(
@@ -304,9 +307,7 @@ async def index(request: Request) -> None:
                         with ui.dialog().props(
                             'persistent aria-label="Your passphrase is weak"'
                         ) as weak_dialog:
-                            with ui.card().style(
-                                "width: 520px; max-width: 92vw; padding: 24px;"
-                            ):
+                            with notice_card():
                                 with ui.row().classes("items-center no-wrap").style(
                                     "gap: 12px; margin-bottom: 12px;"
                                 ):
@@ -337,7 +338,7 @@ async def index(request: Request) -> None:
                                     ).classes("text-body2")
                                 with ui.row().classes(
                                     "justify-between items-center w-full no-wrap"
-                                ).style("gap: 8px;"):
+                                ).style("gap: 8px; " + BOTTOM):
                                     # Flat, so the dark theme styles it, with a
                                     # border in the text's own colour to keep it
                                     # visible beside the filled red button.
@@ -387,7 +388,7 @@ async def index(request: Request) -> None:
                         with ui.dialog().props(
                             'aria-label="Help with Encryption Passphrase"'
                         ) as help_dialog:
-                            with ui.card():
+                            with notice_card():
                                 ui.label("Help with Encryption Passphrase").classes(
                                     "text-h6"
                                 ).props("role=heading aria-level=2")
@@ -396,7 +397,9 @@ async def index(request: Request) -> None:
                                 ).classes("text-subtitle2").style(
                                     "margin-bottom: 10px;"
                                 )
-                                with ui.row().classes("justify-between w-full"):
+                                with ui.row().classes("justify-between w-full").style(
+                                    BOTTOM
+                                ):
                                     ui.button(
                                         "Close", on_click=lambda: ui.navigate.to("/")
                                     ).props("color=black").style("margin-top: 10px;")
