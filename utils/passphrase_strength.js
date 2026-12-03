@@ -533,6 +533,21 @@
     return evaluate(field.value, personalOf(doc.getElementById("passphrase-strength"))).reason;
   }
 
+  // What the page asks after a correct unlock, to tell whoever unlocks with a
+  // weak passphrase to choose a better one: the reason for the passphrase in
+  // the field `selector`, never the text. `personal` is the reader's own words.
+  function judge(selector, personal, doc) {
+    doc = doc || (typeof document !== "undefined" ? document : null);
+
+    if (!doc || typeof selector !== "string") return null;
+
+    const field = doc.querySelector(selector);
+
+    if (!field) return null;
+
+    return evaluate(field.value, Array.isArray(personal) ? personal : []).reason;
+  }
+
   // The page. A delegated listener, so it does not matter when the dialog
   // that holds the field is built (or built again). `env` is the document and
   // the timer functions, passed in so a test can supply its own.
@@ -621,6 +636,7 @@
     REFUSED: REFUSED,
     evaluate: evaluate,
     verdict: verdict,
+    judge: judge,
     install: install,
   };
 });

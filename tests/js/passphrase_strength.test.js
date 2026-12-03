@@ -540,3 +540,21 @@ test("it listens to typing and to arriving at the field, and to nothing else", (
 
   assert.deepEqual(Object.keys(p.listeners).sort(), ["focusin", "input"]);
 });
+
+test("asked after an unlock, it names the field and says why and nothing else", () => {
+  const field = { value: "kvarnhjul" };
+  const doc = { querySelector: (selector) => (selector === ".unlock-passphrase" ? field : null) };
+
+  assert.equal(Strength.judge(".unlock-passphrase", [], doc), "weak");
+
+  field.value = "Zimtalia " + phrase().split(" ")[0];
+  assert.equal(Strength.judge(".unlock-passphrase", ["zimtalia"], doc), "personal");
+
+  field.value = phrase();
+  assert.equal(Strength.judge(".unlock-passphrase", [], doc), "strong");
+
+  // No field, no selector, no reason; odd personal words are ignored.
+  assert.equal(Strength.judge(".other", [], doc), null);
+  assert.equal(Strength.judge(null, [], doc), null);
+  assert.equal(Strength.judge(".unlock-passphrase", "zimtalia", doc), "strong");
+});

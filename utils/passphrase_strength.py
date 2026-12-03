@@ -33,6 +33,7 @@ phrase is what is encouraged.
 """
 
 import html
+import json
 import pathlib
 import re
 import unicodedata
@@ -50,6 +51,22 @@ MIN_LENGTH = 8
 EMPTY_HINT = (
     "Let your password manager suggest one, or choose four or more words "
     "you don't normally use together. Not a quote or a song line."
+)
+
+# How to choose a passphrase, said where one is set. The method and never an
+# example phrase: an example in the page is the one that gets used. Aimed at
+# "Strong" on the meter, which is what the meter measures.
+HINTS_TITLE = "Choosing a passphrase"
+HINTS = (
+    "Let your password manager generate one, or choose four or more words that "
+    "have nothing to do with each other. Aim for Strong on the meter.",
+    "Longer is better than clever: adding digits or symbols to a short "
+    "passphrase adds little.",
+    "Avoid your name, user name or e-mail, dates, your university or town, and "
+    "quotes, song lines or other well-known phrases.",
+    "Don't reuse a passphrase from anywhere else.",
+    "It can't be recovered. If you lose it, your encrypted files are lost, so "
+    "keep it in a password manager.",
 )
 
 # What the page says when it will not set a passphrase, by the reason the
@@ -151,6 +168,19 @@ STYLES = """
     .q-dialog .q-card .passphrase-error.passphrase-error.passphrase-error.passphrase-error {
         color: var(--color-text-danger) !important;
     }
+    .passphrase-hints {
+        font-size: 0.875rem;
+    }
+    .passphrase-hints p {
+        margin: 0 0 4px 0;
+    }
+    .passphrase-hints ul {
+        margin: 0;
+        padding-left: 1.2em;
+    }
+    .passphrase-hints li {
+        margin-bottom: 2px;
+    }
 </style>
 """
 
@@ -165,6 +195,20 @@ def head_html() -> str:
     return STYLES + "<script>" + SCRIPT + "</script>"
 
 
+def hints() -> None:
+    """
+    The advice on choosing a passphrase, for the dialog that sets one.
+    """
+
+    items = "".join(f"<li>{html.escape(text)}</li>" for text in HINTS)
+
+    ui.html(
+        f'<div class="passphrase-hints"><p><strong>{html.escape(HINTS_TITLE)}</strong></p>'
+        f"<ul>{items}</ul></div>",
+        sanitize=False,
+    ).classes("w-full").style("margin-bottom: 10px;")
+
+
 def refusal(reason: Optional[str]) -> Optional[str]:
     """
     What to tell the reader when the passphrase is not to be set, or None
@@ -172,6 +216,47 @@ def refusal(reason: Optional[str]) -> Optional[str]:
     """
 
     return REFUSALS.get(reason) if isinstance(reason, str) else None
+
+
+# The field the unlock dialog's passphrase is typed in.
+UNLOCK_FIELD = ".unlock-passphrase"
+
+
+def judge_js(personal: Optional[list] = None) -> str:
+    """
+    The expression that asks the browser for the reason for the passphrase in
+    the unlock field: the reader's own words go in, never the text comes out.
+    """
+
+    return (
+        "window.PassphraseStrength ? window.PassphraseStrength.judge("
+        f"{json.dumps(UNLOCK_FIELD)}, {json.dumps(list(personal or []))}"
+        ") : null"
+    )
+
+
+def is_weak(reason: Optional[str]) -> bool:
+    """
+    Whether a passphrase that was just used to unlock should be advised
+    against: weak, or the kind that would not be set today.
+    """
+
+    return isinstance(reason, str) and (reason == "weak" or reason in REFUSALS)
+
+
+async def unlock_verdict(personal: Optional[list] = None, timeout: float = 3.0) -> Optional[str]:
+    """
+    The reason the script gives for the passphrase in the unlock field, asked
+    of the browser. None when it cannot say, and then nothing is advised: no
+    one is held up by a meter that did not load.
+    """
+
+    try:
+        reason = await ui.run_javascript(judge_js(personal), timeout=timeout)
+    except Exception:
+        return None
+
+    return reason if isinstance(reason, str) else None
 
 
 async def verdict(timeout: float = 3.0) -> Optional[str]:

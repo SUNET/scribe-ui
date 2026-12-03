@@ -540,3 +540,140 @@ class TestTheLevelColours:
 
         for rule in re.findall(r"\.passphrase-strength-(?:label|text)[^{]*\{([^}]*)\}", module.STYLES):
             assert "var(--strength" not in rule
+
+
+class TestAdvisingAWeakPassphrase:
+    """
+    A passphrase that is right but weak is advised against when it unlocks
+    (the browser judges it, as when it is set). Advice, not a refusal: the
+    reader is let through if they choose to be.
+    """
+
+    @pytest.mark.parametrize("reason", ["weak", "short", "guessable", "personal", "place"])
+    def test_weak_and_refused_reasons_are_advised_against(self, reason):
+        assert module.is_weak(reason) is True
+
+    @pytest.mark.parametrize("reason", ["good", "strong", "empty", None, "", 42, "unknown"])
+    def test_anything_else_is_let_through(self, reason):
+        assert module.is_weak(reason) is False
+
+    def test_the_question_names_the_unlock_field_and_never_reads_the_text(self):
+        code = module.judge_js(["anna", "andersson"])
+
+        assert code == (
+            "window.PassphraseStrength ? window.PassphraseStrength.judge("
+            '".unlock-passphrase", ["anna", "andersson"]) : null'
+        )
+        assert ".value" not in code
+
+    def test_the_readers_words_cannot_break_out_of_the_expression(self):
+        code = module.judge_js(['x"]);alert(1);//'])
+
+        assert 'x\\"' in code and code.count("judge(") == 1
+
+    def test_the_answer_is_the_reason_the_browser_gives(self, monkeypatch):
+        import asyncio
+
+        async def answer(code, timeout=None):
+            assert code == module.judge_js(["anna"])
+            return "weak"
+
+        monkeypatch.setattr(module.ui, "run_javascript", answer)
+
+        assert asyncio.run(module.unlock_verdict(["anna"])) == "weak"
+
+    @pytest.mark.parametrize("failure", [TimeoutError(), RuntimeError("no client")])
+    def test_no_answer_advises_nothing(self, monkeypatch, failure):
+        import asyncio
+
+        async def answer(code, timeout=None):
+            raise failure
+
+        monkeypatch.setattr(module.ui, "run_javascript", answer)
+
+        assert module.is_weak(asyncio.run(module.unlock_verdict())) is False
+
+    @pytest.mark.parametrize("odd", [None, {"reason": "weak"}, 3, ["weak"]])
+    def test_an_answer_that_is_not_a_reason_advises_nothing(self, monkeypatch, odd):
+        import asyncio
+
+        async def answer(code, timeout=None):
+            return odd
+
+        monkeypatch.setattr(module.ui, "run_javascript", answer)
+
+        assert module.is_weak(asyncio.run(module.unlock_verdict())) is False
+
+
+def unlocking_dialog() -> str:
+    start = MAIN.index('aria-label="Enter your encryption passphrase"')
+
+    return MAIN[start : MAIN.index("else:\n        has_token", start)]
+
+
+class TestTheUnlockingPage:
+    def test_the_field_carries_the_class_the_question_asks_about(self):
+        assert "input-class=unlock-passphrase" in unlocking_dialog()
+        assert module.UNLOCK_FIELD == ".unlock-passphrase"
+
+    def test_it_is_judged_only_after_the_passphrase_proved_right(self):
+        handler = unlocking_dialog()
+        handler = handler[handler.index("async def verify_encryption_password") :]
+
+        verified = handler.index("if encryption_password_verify(password_input.value):")
+        asked = handler.index("is_weak(", verified)
+        advised = handler.index("weak_passphrase_dialog()", asked)
+        otherwise = handler.index('ui.navigate.to("/home")', advised)
+        wrong = handler.index("Incorrect encryption passphrase.")
+
+        assert verified < asked < advised < otherwise < wrong
+        assert "await unlock_verdict(reader_words(user_data))" in handler[asked : advised]
+
+    def test_the_advice_says_what_resetting_costs_and_lets_the_reader_go_on(self):
+        dialog = unlocking_dialog()
+        advice = dialog[dialog.index("def weak_passphrase_dialog") : dialog.index("async def verify_encryption_password")]
+
+        assert "persistent" in advice
+        assert "strongly recommend" in advice
+        assert "permanently deletes all your previously" in advice
+        assert "cannot be undone" in advice
+        assert 'on_click=lambda: ui.navigate.to("/home")' in advice
+        assert "on_click=lambda: reset_password()" in advice
+
+    def test_the_enter_key_still_unlocks(self):
+        assert 'lambda e: verify_encryption_password()' in unlocking_dialog()
+
+
+class TestHintsForChoosing:
+    def test_the_setting_dialog_shows_them_before_the_field(self):
+        dialog = setting_dialog()
+
+        assert dialog.index("hints()") < dialog.index('"Encryption Passphrase", password=True')
+
+    def test_they_give_the_method_and_never_an_example(self):
+        text = " ".join(module.HINTS).lower()
+
+        assert "for example" not in text and "e.g." not in text
+        assert "password manager" in text
+        assert "unrelated" in text or "nothing to do with each other" in text
+        assert "reuse" in text
+        assert "recovered" in text
+
+    def test_they_are_drawn_escaped(self, monkeypatch):
+        drawn = {}
+
+        class Capture(Html):
+            def style(self, text):
+                return self
+
+        def fake_html(content, sanitize=True):
+            drawn["html"] = content
+            drawn["sanitize"] = sanitize
+            return Capture()
+
+        monkeypatch.setattr(module.ui, "html", fake_html)
+        monkeypatch.setattr(module, "HINTS", ("a <b> & c",))
+        module.hints()
+
+        assert "<li>a &lt;b&gt; &amp; c</li>" in drawn["html"]
+        assert module.HINTS_TITLE in drawn["html"]

@@ -39,9 +39,12 @@ from utils.token import (
 from utils.passphrase_strength import (
     MIN_LENGTH,
     head_html as passphrase_head,
+    hints,
+    is_weak,
     meter,
     reader_words,
     refusal,
+    unlock_verdict,
     verdict,
 )
 from utils.helpers import (
@@ -100,14 +103,11 @@ async def index(request: Request) -> None:
     # Otherwise the header is dressed like page_init's, so the notice looks
     # the same signed in and out. No vertical padding, so the row sits flush
     # with the top and the header collapses once the notice is gone.
-    with (
-        ui.header()
-        .style(
-            "justify-content: space-between;"
-            " background-color: var(--color-header-bg);"
-            " padding: 0 16px;"
-            " --cookie-notice-inset-x: 16px;"
-        )
+    with ui.header().style(
+        "justify-content: space-between;"
+        " background-color: var(--color-header-bg);"
+        " padding: 0 16px;"
+        " --cookie-notice-inset-x: 16px;"
     ):
         render_cookie_notice_row()
 
@@ -201,34 +201,37 @@ async def index(request: Request) -> None:
         # prompt for password. If the user has no encryption settings, prompt
         # to set a password.
         if not user_data["encryption_settings"]:
-            with ui.dialog().props('aria-label="Set your encryption passphrase"') as dialog:
+            with ui.dialog().props(
+                'aria-label="Set your encryption passphrase"'
+            ) as dialog:
                 with ui.card():
-                    ui.label("Set your encryption passphrase").classes("text-h6").props("role=heading aria-level=2")
+                    ui.label("Set your encryption passphrase").classes("text-h6").props(
+                        "role=heading aria-level=2"
+                    )
                     ui.label(
                         "This passphrase will be used to encrypt your files. It cannot be recovered if lost."
                     ).classes("text-subtitle2").style("margin-bottom: 10px;")
                     ui.label(
                         f"The passphrase must be at least {MIN_LENGTH} characters long."
                     ).classes("text-subtitle2").style("margin-bottom: 10px;")
+                    hints()
                     # input-class marks the field for the strength meter
                     # (utils/passphrase_strength.py); the judgement is made
                     # in the browser, so nothing here listens to the value.
-                    password_input = ui.input(
-                        "Encryption Passphrase", password=True
-                    ).props(
-                        "autocomplete=new-password input-class=passphrase-field"
-                    ).style("width: 100%;")
+                    password_input = (
+                        ui.input("Encryption Passphrase", password=True)
+                        .props("autocomplete=new-password input-class=passphrase-field")
+                        .style("width: 100%;")
+                    )
                     meter(reader_words(user_data))
-                    confirm_password_input = ui.input(
-                        "Confirm Encryption Passphrase", password=True
-                    ).props("autocomplete=new-password").style(
-                        "width: 100%; margin-bottom: 10px;"
+                    confirm_password_input = (
+                        ui.input("Confirm Encryption Passphrase", password=True)
+                        .props("autocomplete=new-password")
+                        .style("width: 100%; margin-bottom: 10px;")
                     )
                     # An alert, so a screen reader hears why nothing happened
                     # when Set is pressed (3.3.1).
-                    mismatch = (
-                        f"Passphrases do not match or are less than {MIN_LENGTH} characters."
-                    )
+                    mismatch = f"Passphrases do not match or are less than {MIN_LENGTH} characters."
                     error_label = (
                         ui.label(mismatch)
                         .classes("passphrase-error")
@@ -241,10 +244,6 @@ async def index(request: Request) -> None:
                         if (
                             password_input.value == confirm_password_input.value
                         ) and len(password_input.value) >= MIN_LENGTH:
-                            # Too easy to guess is not set (SUNET/scribe-ui#80).
-                            # The browser judged it and is asked for its
-                            # verdict, which is the reason alone; with no
-                            # verdict nothing more is refused than before.
                             refused = refusal(await verdict())
 
                             if refused:
@@ -259,7 +258,9 @@ async def index(request: Request) -> None:
                                 ui.notify(
                                     "Failed to set encryption passphrase.",
                                     color="negative",
-                                    timeout=None, close_button="Close")
+                                    timeout=None,
+                                    close_button="Close",
+                                )
                                 return
 
                             ui.notify(
@@ -279,25 +280,75 @@ async def index(request: Request) -> None:
                     ).props("color=black").style("margin-top: 10px;")
                 dialog.open()
         else:
-            with ui.dialog().props('aria-label="Enter your encryption passphrase"') as dialog:
+            with ui.dialog().props(
+                'aria-label="Enter your encryption passphrase"'
+            ) as dialog:
                 with ui.card():
-                    ui.label("Enter your encryption passphrase").classes("text-h6").props("role=heading aria-level=2")
+                    ui.label("Enter your encryption passphrase").classes(
+                        "text-h6"
+                    ).props("role=heading aria-level=2")
                     password_input = ui.input(
                         "Encryption Passphrase", password=True
                     ).style("width: 100%; margin-bottom: 10px;")
                     password_input.on(
                         "keydown.enter", lambda e: verify_encryption_password()
                     )
-                    password_input.props("autofocus autocomplete=current-password")
+                    password_input.props(
+                        "autofocus autocomplete=current-password "
+                        "input-class=unlock-passphrase"
+                    )
 
-                    def verify_encryption_password() -> None:
+                    def weak_passphrase_dialog() -> None:
+                        # Strongly advised, not forced: the passphrase is right,
+                        # and resetting removes every file encrypted with it.
+                        with ui.dialog().props(
+                            'persistent aria-label="Your passphrase is weak"'
+                        ) as weak_dialog:
+                            with ui.card():
+                                ui.label("Your passphrase is weak").classes(
+                                    "text-h6"
+                                ).props("role=heading aria-level=2")
+                                ui.label(
+                                    "Your passphrase is easy to guess. If a copy of your "
+                                    "stored encryption key ever leaked, it could be "
+                                    "cracked and your files read. We strongly recommend "
+                                    "that you reset your encryption keys and choose a "
+                                    "stronger passphrase."
+                                ).classes("text-subtitle2").style(
+                                    "margin-bottom: 10px;"
+                                )
+                                ui.label(
+                                    "Resetting permanently deletes all your previously "
+                                    "encrypted files and cannot be undone. If you have "
+                                    "files you need, download them first and then reset."
+                                ).classes("text-subtitle2").style(
+                                    "margin-bottom: 10px;"
+                                )
+                                with ui.row().classes("justify-between w-full"):
+                                    ui.button(
+                                        "Continue with this passphrase",
+                                        on_click=lambda: ui.navigate.to("/home"),
+                                    ).props("color=black").style("margin-top: 10px;")
+                                    ui.button(
+                                        "Reset and choose a stronger one",
+                                        on_click=lambda: reset_password(),
+                                    ).props("color=red").style("margin-top: 10px;")
+
+                        weak_dialog.open()
+
+                    async def verify_encryption_password() -> None:
                         if password_input.value:
                             app.storage.user["encryption_password"] = storage_encrypt(
                                 password_input.value,
                             )
 
                             if encryption_password_verify(password_input.value):
-                                ui.navigate.to("/home")
+                                if is_weak(
+                                    await unlock_verdict(reader_words(user_data))
+                                ):
+                                    weak_passphrase_dialog()
+                                else:
+                                    ui.navigate.to("/home")
                             else:
                                 ui.notify(
                                     "Incorrect encryption passphrase.",
@@ -310,10 +361,14 @@ async def index(request: Request) -> None:
                             ui.notify(
                                 "Please enter your encryption passphrase.",
                                 color="negative",
-                                timeout=None, close_button="Close")
+                                timeout=None,
+                                close_button="Close",
+                            )
 
                     def help_password() -> None:
-                        with ui.dialog().props('aria-label="Help with Encryption Passphrase"') as help_dialog:
+                        with ui.dialog().props(
+                            'aria-label="Help with Encryption Passphrase"'
+                        ) as help_dialog:
                             with ui.card():
                                 ui.label("Help with Encryption Passphrase").classes(
                                     "text-h6"
@@ -445,18 +500,10 @@ app.add_static_files(url_path="/static", local_directory="static/")
 ui.run(
     title=f"{settings.TAB_TITLE}",
     storage_secret=settings.STORAGE_SECRET,
-    # Starlette's SessionMiddleware: https_only adds the Secure attribute.
-    # HttpOnly and SameSite=Lax stay at its defaults. Keep utils/cookies.py's
-    # description of the cookie in step with this.
     session_middleware_kwargs={"https_only": settings.HTTPS_ONLY_COOKIES},
     host="0.0.0.0",
     port=8888,
     favicon=f"static/{settings.FAVICON}",
     reconnect_timeout=15,
-    # NiceGUI's custom Vue components (transcript_editor.js) are registered
-    # once, at import time, keyed by content -- so editing one takes effect
-    # only on the next reload. Uvicorn's default reload watch is *.py only
-    # and silently misses them, which makes a fixed bug look unfixed until
-    # the process is restarted by hand.
     uvicorn_reload_includes="*.py, *.js, *.vue",
 )
