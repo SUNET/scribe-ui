@@ -36,6 +36,7 @@ from utils.speaker_stats import (
     editor_statistics,
     notes,
     statistics_text,
+    statistics_title,
     table_rows,
     totals_lines,
 )
@@ -177,7 +178,7 @@ class TestRtf:
         assert out.endswith("}")
         assert out.index("Hello") < out.index("Speaker statistics")
         assert r"{\noproof \page \pard" in out
-        assert r"{\b Speaker statistics}\par" in out
+        assert r"{\b Speaker statistics for f}\par" in out
 
     def test_the_text_before_it_is_what_it_was(self):
         editor = make_editor()
@@ -238,6 +239,39 @@ class TestRtf:
         assert section.startswith(r"{\noproof \page \pard")
         assert section.index(r"\page ") < section.index("Speaker statistics")
         assert r"\pagebb" not in out
+
+    def test_the_heading_names_the_file(self):
+        editor = make_editor()
+        editor.filename = "Sample interview.mp4"
+
+        out = rtf(editor, statistics=True)
+
+        assert r"{\b Speaker statistics for Sample interview.mp4}\par" in out
+
+    def test_without_a_name_it_is_the_title_alone(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
+
+        assert r"{\b Speaker statistics}\par" in out
+        assert "Speaker statistics for" not in out
+
+    def test_the_name_of_the_file_is_escaped_like_any_text(self):
+        editor = make_editor()
+        editor.filename = "Åsa {intervju}\\1.mp4"
+
+        out = rtf(editor, statistics=True)
+        section = out[out.index(r"{\noproof ") :]
+
+        assert r"Speaker statistics for \u197?sa \{intervju\}\\1.mp4}" in section
+        assert out.isascii()
+        assert len(re.findall(r"(?<!\\)\{", out)) == len(re.findall(r"(?<!\\)\}", out))
+
+    def test_the_name_is_one_line_in_the_heading(self):
+        editor = make_editor()
+        editor.filename = "a\r\n b\t.mp4"
+
+        out = rtf(editor, statistics=True)
+
+        assert r"{\b Speaker statistics for a b .mp4}\par" in out
 
     def test_it_is_marked_as_english(self):
         out = rtf_statistics(editor_statistics(make_editor()))
@@ -338,6 +372,26 @@ class TestRtf:
             assert row.count(r"\cell ") == row.count(r"\cellx")
 
 
+class TestTheHeading:
+    def test_it_names_the_file(self):
+        assert statistics_title("Sample interview.mp4") == "Speaker statistics for Sample interview.mp4"
+
+    def test_it_is_the_title_alone_where_no_name_is_known(self):
+        for name in (None, "", "   "):
+            assert statistics_title(name) == "Speaker statistics", repr(name)
+
+    def test_white_space_in_a_name_is_one_space(self):
+        assert statistics_title("a\nb\r\n\tc.mp4") == "Speaker statistics for a b c.mp4"
+
+    def test_a_text_export_has_it_as_its_first_line(self):
+        stats = editor_statistics(make_editor())
+
+        assert statistics_text(stats, "Sample interview.mp4").split("\n")[0] == (
+            "Speaker statistics for Sample interview.mp4"
+        )
+        assert statistics_text(stats).split("\n")[0] == "Speaker statistics"
+
+
 class TestWhatIsSaved:
     def test_the_json_that_is_saved_has_no_statistics(self):
         # export_json() is also what a transcript is saved as: nothing may
@@ -382,9 +436,10 @@ class TestTheDialog:
         )
 
     def test_text_is_added_after_the_paragraphs(self):
-        block = SOURCE[SOURCE.index("c = sep_str.join(parts)") :][:300]
+        block = SOURCE[SOURCE.index("c = sep_str.join(parts)") :][:500]
 
         assert "if want_stats:" in block and "statistics_text(" in block
+        assert 'getattr(editor, "filename", None)' in block
 
     def test_rtf_is_told(self):
         assert "statistics=want_stats," in SOURCE

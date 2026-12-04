@@ -48,6 +48,7 @@ from utils.speaker_stats import (
     notes,
     statistics_csv,
     statistics_text,
+    statistics_title,
     table_rows,
     totals_lines,
 )
@@ -483,14 +484,15 @@ def rtf_table_row(
     return "".join(out)
 
 
-def rtf_statistics(stats) -> str:
+def rtf_statistics(stats, filename: Optional[str] = None) -> str:
     """
     The statistics (utils/speaker_stats) as a section of an RTF document: a
     heading, the table of the speakers and the whole transcript with the
     dialog's own cells (table_rows), the figures of the transcript as a
     whole in a table of their own, and the notes. It is all English and
     names, in a document of any language, so it is left out of the spelling
-    check and marked as English. It starts a page of its own.
+    check and marked as English. It starts a page of its own, with the name of
+    the file in its heading.
     """
 
     rows = table_rows(stats)
@@ -501,7 +503,9 @@ def rtf_statistics(stats) -> str:
         # A hard \page: LibreOffice leaves \pagebb (page break before) out.
         r"\page "
         + rf"\pard\f0\fs20\lang{RTF_ENGLISH}\sb0\sa120\keepn "
-        + r"{\b Speaker statistics}\par "
+        + r"{\b "
+        + rtf_text(statistics_title(filename))
+        + r"}\par "
     ]
 
     out.append(rtf_table_row(list(TABLE_HEADERS), RTF_SPEAKER_TABLE, header=True))
@@ -955,7 +959,9 @@ class ExportMixin:
         rtf_content += "".join(parts)
 
         if statistics:
-            rtf_content += rtf_statistics(editor_statistics(self))
+            rtf_content += rtf_statistics(
+                editor_statistics(self), getattr(self, "filename", None)
+            )
 
         rtf_content += "}"
 
@@ -1879,7 +1885,8 @@ class ExportMixin:
 
                                         if want_stats:
                                             c += "\n\n\n" + statistics_text(
-                                                editor_statistics(editor)
+                                                editor_statistics(editor),
+                                                getattr(editor, "filename", None),
                                             )
                                     elif fmt.value == "csv":
                                         q = csv_qt.value or '"'

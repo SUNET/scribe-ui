@@ -877,14 +877,32 @@ def statistics_csv(stats: Statistics) -> str:
     return out.getvalue()
 
 
-def statistics_text(stats: Statistics) -> str:
+STATISTICS_TITLE = "Speaker statistics"
+
+
+def statistics_title(filename: Optional[str] = None) -> str:
     """
-    The statistics as plain text, to be put into a text export: a heading,
-    one block per speaker, the whole transcript and the notes. Written as
-    lines and not as a table, since a text file has no columns to keep.
+    The heading of the statistics in an export: "Speaker statistics for" and
+    the name of the file the transcript is of, so that a page of statistics
+    on its own says what it is about. Just the title where no name is known.
+    The name is whatever a person called the file, so any run of white space
+    in it, a line break included, becomes one space: the heading is one line.
     """
 
-    out = ["Speaker statistics", ""]
+    name = " ".join(str(filename).split()) if filename else ""
+
+    return f"{STATISTICS_TITLE} for {name}" if name else STATISTICS_TITLE
+
+
+def statistics_text(stats: Statistics, filename: Optional[str] = None) -> str:
+    """
+    The statistics as plain text, to be put into a text export: a heading
+    (statistics_title), one block per speaker, the whole transcript and the
+    notes. Written as lines and not as a table, since a text file has no
+    columns to keep.
+    """
+
+    out = [statistics_title(filename), ""]
 
     for row in stats.rows:
         out.append(row.label)
