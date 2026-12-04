@@ -1760,6 +1760,10 @@ theme_styles = """
        is 60rem less its padding, so a third never fits. Each name and what
        it says then take a line or two and the figures stand level. */
     .speaker-stats-body .stats-tiles {
+        /* The body is a column, and a column puts its children at the start
+           and no wider than they need: left to that the list is as wide as
+           its longest line and there is room for one column only. */
+        width: 100%;
         grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
     }
     /* The table's headers may break between words (a number column is as

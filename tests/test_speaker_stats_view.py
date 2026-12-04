@@ -322,7 +322,19 @@ class TestOnThePage:
         assert ".speaker-stats-body {\n        gap: 2rem;" in STYLES
 
     def test_the_cards_are_two_across_where_there_is_room(self):
-        assert ".speaker-stats-body .stats-tiles {\n        grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));" in STYLES
+        rule = STYLES[STYLES.index(".speaker-stats-body .stats-tiles {") :][:600]
+        rule = rule[: rule.index("}")]
+        assert "grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));" in rule
+
+    def test_the_cards_take_the_width_of_the_dialog_though_the_body_is_a_column(self):
+        # The body is ui.column(), which is a flex column with align-items:
+        # flex-start: a child without a width is as wide as its longest line,
+        # and an auto-fit grid in it then has room for one column (seen in the
+        # real page, not in a plain block).
+        assert 'ui.column().classes("speaker-stats-body w-full")' in VIEW
+        rule = STYLES[STYLES.index(".speaker-stats-body .stats-tiles {") :][:600]
+        rule = rule[: rule.index("}")]
+        assert "width: 100%;" in rule
 
     def test_a_third_card_never_fits_in_a_row_so_the_four_are_never_three_and_one(self):
         # The dialog is at most 60rem across, less the card's 1rem padding on
