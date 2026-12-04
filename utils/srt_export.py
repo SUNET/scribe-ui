@@ -423,15 +423,86 @@ def statistics_sidecar(editor, main_name: str, taken: set) -> tuple:
     )
 
 
-# The statistics in an RTF document are tables, the same the dialog shows: a
-# row per speaker and one for the whole transcript, and the figures of the
-# transcript as a whole. Widths are in twips (1/20 point). A document that
-# names no paper size is read as 8.5 inches wide with margins of 1.25, which
-# leaves 8640 for the text, and the tables keep inside that.
-RTF_TABLE_TEXT = r"\fs16"
-RTF_TABLE_HEAD = r"\fs15"
-RTF_SPEAKER_TABLE = (1300,) + (811,) * 9
-RTF_TOTALS_TABLE = (3400, 900)
+# The statistics in an RTF document are tables, the same two the dialog shows:
+# a row per speaker and one for the whole transcript, and the figures of the
+# transcript as a whole. Widths are in twips (1/20 point). Pages draws an RTF
+# table in its own way whatever the file says (its own grid and shading, its
+# own padding) and nothing that was tried changes that; what the file can do
+# is leave the figures only the room they need, so the speaker's name, which is
+# what can be long, has the rest. A text of 8600 fits what Pages has for text on
+# a document that names no paper size (Word's A4 has 9070).
+RTF_TABLE_SIZE = 7.5
+RTF_TABLE_HEAD_SIZE = 7
+RTF_TEXT_WIDTH = 8600
+RTF_CELL_PADDING = 140
+RTF_NAME_MINIMUM = 1300
+
+
+def rtf_width(text: str, points: float) -> int:
+    """
+    About how wide a text is in Arial at a size, in twips. A rough
+    estimate, high for letters it does not know, used to size the columns.
+    """
+
+    total = 0.0
+
+    for ch in text:
+        if ch in "ijl.,;:'!|ft  ":
+            total += 0.3
+        elif ch in "mwMW@":
+            total += 0.85
+        elif ch.isdigit():
+            total += 0.56
+        elif ch.isascii() and ch.isupper():
+            total += 0.72
+        elif ch.isascii():
+            total += 0.55
+        else:
+            total += 0.75
+
+    return round(total * points * 20)
+
+
+def rtf_column_widths(headers: list, rows: list) -> tuple:
+    """
+    The widths of the speakers' table: each figure's column as wide as its
+    widest cell needs (a header may break between words, so its widest word;
+    the closing row is bold, which is wider) and the room that is left for
+    the first column, the speaker's name. The columns are worked out from
+    what is in them, so a transcript with thousands of words gets a wider
+    column for them. If the figures leave less than RTF_NAME_MINIMUM for the
+    name they are narrowed in proportion.
+    """
+
+    closing = len(rows) - 1
+    widths = []
+
+    for column in range(1, len(headers)):
+        need = max(
+            rtf_width(word, RTF_TABLE_HEAD_SIZE) * 1.1
+            for word in headers[column].split(" ")
+        )
+
+        for number, cells in enumerate(rows):
+            wide = rtf_width(cells[column], RTF_TABLE_SIZE)
+            need = max(need, wide * (1.1 if number == closing else 1.0))
+
+        widths.append(int(-(-(need + RTF_CELL_PADDING) // 10) * 10))
+
+    room = RTF_TEXT_WIDTH - RTF_NAME_MINIMUM
+
+    if sum(widths) > room:
+        widths = [width * room // sum(widths) for width in widths]
+
+    return (RTF_TEXT_WIDTH - sum(widths), *widths)
+
+
+def rtf_even_widths(count: int) -> tuple:
+    """
+    The widths of a table of equal columns that fills the text.
+    """
+
+    return (RTF_TEXT_WIDTH // count,) * count
 
 
 def rtf_table_row(
@@ -440,12 +511,17 @@ def rtf_table_row(
     header: bool = False,
     bold: bool = False,
     last: bool = False,
+    right: bool = True,
 ) -> str:
     """
     One row of an RTF table. The first cell is left-aligned and the others
-    right-aligned, as figures are. A header row repeats on a new page and
-    has a line under it, the closing row a line over it; every row but the
-    last is kept on the page with the next, so a table is not torn apart.
+    right-aligned, as figures are (all left-aligned with `right=False`). A
+    header row repeats on a new page and has a line under it, the closing row
+    a line over it, the others a thin line under them; every row but the last
+    is kept on the page with the next, so a table is not torn apart. A row
+    names only the line it has: giving the other sides as none (brdrnil) or
+    setting a cell's padding was tried and made Word draw a grid and cut
+    the figures.
     """
 
     out = [r"\trowd\trgaph40\trleft0\trkeep"]
@@ -453,25 +529,24 @@ def rtf_table_row(
     if header:
         out.append(r"\trhdr")
 
+    if header:
+        border = r"\clbrdrb\brdrs\brdrw15"
+    elif bold:
+        border = r"\clbrdrt\brdrs\brdrw15"
+    else:
+        border = r"\clbrdrb\brdrs\brdrw5"
+
     position = 0
 
     for width in widths:
         position += width
-
-        if header:
-            border = r"\clbrdrb\brdrs\brdrw15"
-        elif bold:
-            border = r"\clbrdrt\brdrs\brdrw15"
-        else:
-            border = r"\clbrdrb\brdrs\brdrw5"
-
         out.append(rf"\clvertalb{border}\cellx{position}")
 
-    size = RTF_TABLE_HEAD if header else RTF_TABLE_TEXT
+    size = f"\\fs{round(RTF_TABLE_HEAD_SIZE * 2)}" if header else f"\\fs{round(RTF_TABLE_SIZE * 2)}"
     keep = "" if last else r"\keepn"
 
     for number, text in enumerate(cells):
-        align = r"\ql" if number == 0 else r"\qr"
+        align = r"\qr" if right and number else r"\ql"
         body = rtf_text(text)
 
         if header or bold:
@@ -497,6 +572,8 @@ def rtf_statistics(stats, filename: Optional[str] = None) -> str:
 
     rows = table_rows(stats)
     last = len(rows) - 1
+    headers = list(TABLE_HEADERS)
+    widths = rtf_column_widths(headers, rows)
     out = [
         # On a page of its own at the end, so that it is always the same
         # place and the tables are not split from the transcript by chance.
@@ -508,13 +585,13 @@ def rtf_statistics(stats, filename: Optional[str] = None) -> str:
         + r"}\par "
     ]
 
-    out.append(rtf_table_row(list(TABLE_HEADERS), RTF_SPEAKER_TABLE, header=True))
+    out.append(rtf_table_row(headers, widths, header=True))
 
     for number, cells in enumerate(rows):
         out.append(
             rtf_table_row(
                 cells,
-                RTF_SPEAKER_TABLE,
+                widths,
                 bold=number == last,
                 last=number == last,
             )
@@ -523,14 +600,17 @@ def rtf_statistics(stats, filename: Optional[str] = None) -> str:
     # A table must be followed by a paragraph, or the next one joins it.
     out.append(r"\pard\fs12\sb0\sa0\par ")
 
+    # The figures of the whole transcript: what they are, and under it the
+    # figures, in equal columns.
     lines = totals_lines(stats)
+    even = rtf_even_widths(len(lines))
 
-    for number, (name, value) in enumerate(lines):
-        out.append(
-            rtf_table_row(
-                [name, value], RTF_TOTALS_TABLE, last=number == len(lines) - 1
-            )
-        )
+    out.append(
+        rtf_table_row([name for name, _ in lines], even, header=True, right=False)
+    )
+    out.append(
+        rtf_table_row([value for _, value in lines], even, last=True, right=False)
+    )
 
     out.append(r"\pard\fs12\sb0\sa0\par ")
     out.append(

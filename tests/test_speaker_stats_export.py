@@ -45,10 +45,14 @@ from utils.srt_export import (
     STATISTICS_BESIDE,
     STATISTICS_EMBEDDED,
     STATISTICS_FORMATS,
-    RTF_SPEAKER_TABLE,
-    RTF_TOTALS_TABLE,
+    RTF_NAME_MINIMUM,
+    RTF_TEXT_WIDTH,
     STATISTICS_SUFFIX,
+    rtf_column_widths,
+    rtf_even_widths,
     rtf_statistics,
+    rtf_table_row,
+    rtf_width,
     rtf_text,
     statistics_file_name,
     statistics_note,
@@ -299,10 +303,20 @@ class TestRtf:
     def test_the_figures_of_the_whole_transcript_are_a_table_too(self):
         stats = editor_statistics(make_editor())
         out = rtf_statistics(stats)
+        rows = out.split(r"\row ")
+        names = [name for name, _ in totals_lines(stats)]
+        values = [value for _, value in totals_lines(stats)]
+        header = rows[len(table_rows(stats)) + 1]
+        figures = rows[len(table_rows(stats)) + 2]
 
-        for name, value in totals_lines(stats):
-            assert rtf_text(name) + r"\cell" in out, name
-            assert rtf_text(value) + r"\cell" in out, value
+        # What they are in a header row, the figures in the row under it.
+        for name in names:
+            assert r"{\b " + rtf_text(name) + r"}\cell" in header, name
+
+        for value in values:
+            assert rtf_text(value) + r"\cell" in figures, value
+
+        assert header.count(r"\cell ") == figures.count(r"\cell ") == len(names)
 
     def test_the_notes_are_there(self):
         stats = editor_statistics(make_editor())
@@ -317,15 +331,10 @@ class TestRtf:
         stats = editor_statistics(make_editor())
         out = rtf_statistics(stats)
 
-        # The header, a row per speaker and the whole transcript, and a row
-        # for each figure of the whole.
-        assert out.count(r"\row ") == 1 + len(table_rows(stats)) + len(totals_lines(stats))
-        assert out.count(r"\trhdr") == 1
-
-    def test_the_header_repeats_and_is_the_only_one(self):
-        out = rtf_statistics(editor_statistics(make_editor()))
-
-        assert out.index(r"\trhdr") < out.index("Speaker}")
+        # The header, a row per speaker and the whole transcript, and the
+        # second table's header and its row of figures.
+        assert out.count(r"\row ") == 1 + len(table_rows(stats)) + 2
+        assert out.count(r"\trhdr") == 2
 
     def test_the_whole_transcript_is_the_bold_row(self):
         stats = editor_statistics(make_editor())
@@ -338,38 +347,128 @@ class TestRtf:
             assert r"{\b " + rtf_text(cell) + "}" in rows[speakers + 1], cell
 
         for row in rows[1 : speakers + 1]:
-            assert r"{\b " not in row.split(r"\cellx8599")[-1]
+            assert r"{\b " not in row.split(r"\cellx")[-1]
 
     def test_a_table_is_kept_in_one_piece_but_its_last_row(self):
-        out = rtf_statistics(editor_statistics(make_editor()))
-        rows = out.split(r"\row ")[:-1]
-
-        # Each table's rows but the last keep with the next row.
-        assert r"\keepn" in rows[0]
-        assert r"\keepn" not in rows[len(table_rows(editor_statistics(make_editor())))]
-
-    def test_a_paragraph_stands_between_the_tables_and_after_them(self):
         stats = editor_statistics(make_editor())
         out = rtf_statistics(stats)
+        rows = out.split(r"\row ")[:-1]
+
+        assert r"\keepn" in rows[0]
+        assert r"\keepn" not in rows[len(table_rows(stats))]
+
+    def test_a_paragraph_stands_between_the_tables_and_after_them(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
 
         assert out.count(r"\row \pard\fs12\sb0\sa0\par ") == 2
 
-    def test_the_tables_keep_inside_the_text(self):
-        # A document that names no paper size is 8.5 inches wide with margins
-        # of 1.25: 8640 twips of text.
-        assert sum(RTF_SPEAKER_TABLE) <= 8640
-        assert sum(RTF_TOTALS_TABLE) <= 8640
-        assert len(RTF_SPEAKER_TABLE) == len(TABLE_HEADERS)
-
+    def test_a_row_names_only_the_line_it_has(self):
+        # The other sides as none, and padding for each cell, made Word draw
+        # a grid and cut the figures; Pages did not respect them either.
         out = rtf_statistics(editor_statistics(make_editor()))
 
-        assert max(int(n) for n in re.findall(r"\\cellx(\d+)", out)) <= 8640
+        assert "brdrnil" not in out and r"\trpadd" not in out and r"\clpad" not in out
+        assert r"\clbrdrb" in out and r"\clbrdrt" in out
+        assert r"\clbrdrl" not in out and r"\clbrdrr" not in out
+
+    def test_a_row_can_be_left_aligned_throughout(self):
+        row = rtf_table_row(["a", "b"], (100, 100), right=False)
+
+        assert r"\qr" not in row and row.count(r"\ql") == 2
+        assert r"\qr" in rtf_table_row(["a", "b"], (100, 100))
 
     def test_a_row_has_a_cell_for_each_column(self):
         out = rtf_statistics(editor_statistics(make_editor()))
 
         for row in out.split(r"\row ")[:-1]:
             assert row.count(r"\cell ") == row.count(r"\cellx")
+
+    def test_the_tables_keep_inside_the_text(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        assert max(int(n) for n in re.findall(r"\\cellx(\d+)", out)) <= RTF_TEXT_WIDTH <= 8640
+        assert sum(rtf_even_widths(5)) <= RTF_TEXT_WIDTH
+        assert len(rtf_column_widths(list(TABLE_HEADERS), table_rows(stats))) == len(TABLE_HEADERS)
+
+
+class TestColumnWidths:
+    """
+    The figures' columns are as wide as what is in them, and the speaker's
+    name has the rest.
+    """
+
+    def widths(self, rows, headers=TABLE_HEADERS):
+        return rtf_column_widths(list(headers), rows)
+
+    def rows(self, name="SPEAKER_01", figures=None):
+        figures = figures or ["14", "32.6\u00a0%", "554", "39.6\u00a0%", "39.6", "3:53", "39.6\u00a0%", "143", "0:17"]
+        return [[name, *figures], ["All speakers", *figures]]
+
+    def test_they_fill_the_text_exactly(self):
+        widths = self.widths(self.rows())
+
+        assert sum(widths) == RTF_TEXT_WIDTH
+
+    def test_the_name_has_most_of_it(self):
+        widths = self.widths(self.rows())
+
+        assert widths[0] > max(widths[1:]) * 2
+
+    def test_a_narrow_figure_has_a_narrower_column_than_a_wide_one(self):
+        small = self.widths(self.rows())
+        big = self.widths(self.rows(figures=["14", "32.6\u00a0%", "1\u00a0234\u00a0567", "39.6\u00a0%", "39.6", "3:53", "39.6\u00a0%", "143", "0:17"]))
+
+        # "Words" is the third column (index 3): its column grows with the
+        # figure and the name's shrinks by what the others gain.
+        assert big[3] > small[3]
+        assert big[0] < small[0]
+
+        for column in (1, 2, 4, 5, 6, 7, 8, 9):
+            assert big[column] == small[column]
+
+    def test_every_column_is_wide_enough_for_its_widest_cell(self):
+        rows = self.rows(figures=["1\u00a0234", "100.0\u00a0%", "13\u00a0905", "100.0\u00a0%", "35.2", "1:37:20", "100.0\u00a0%", "143", "0:15"])
+        widths = self.widths(rows)
+
+        for column in range(1, len(TABLE_HEADERS)):
+            for row in rows:
+                assert rtf_width(row[column], 7.5) <= widths[column], (column, row[column])
+
+            for word in TABLE_HEADERS[column].split(" "):
+                assert rtf_width(word, 7) <= widths[column], (column, word)
+
+    def test_a_header_may_break_between_words_so_it_is_sized_by_its_widest_word(self):
+        widths = self.widths(self.rows())
+
+        # "Words per minute" is as wide as "minute" asks, not as the whole.
+        assert widths[8] < rtf_width("Words per minute", 7)
+
+    def test_the_name_is_never_left_less_than_the_minimum(self):
+        rows = self.rows(figures=["9" * 12] * 9)
+        widths = self.widths(rows)
+
+        assert widths[0] >= RTF_NAME_MINIMUM
+        assert sum(widths) == RTF_TEXT_WIDTH
+        assert all(width > 0 for width in widths)
+
+    def test_the_closing_row_is_bold_and_so_wider(self):
+        def rows(first, second):
+            def row(words):
+                return ["A", "1", "1", words, "1", "1", "1", "1", "1", "1"]
+
+            return [row(first), row(second)]
+
+        figure = "12\u00a0345\u00a0678"
+        in_a_speaker = self.widths(rows(figure, "1"))
+        in_the_closing = self.widths(rows("1", figure))
+
+        # The same figure takes more room in the bold row.
+        assert in_the_closing[3] > in_a_speaker[3]
+
+    def test_the_width_of_a_text_is_an_estimate_that_is_high_for_wide_letters(self):
+        assert rtf_width("W" * 10, 7.5) > rtf_width("i" * 10, 7.5)
+        assert rtf_width("", 7.5) == 0
 
 
 class TestTheHeading:
