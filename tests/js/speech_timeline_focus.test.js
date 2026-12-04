@@ -80,7 +80,7 @@ function strip(overrides = {}) {
     ...overrides,
   };
 
-  for (const name of ["focusStrip", "onWindowKey", "onDown", "onDragMove"]) {
+  for (const name of ["focusStrip", "onWindowKey", "showKeyRing", "hideKeyRing", "onDown", "onDragMove"]) {
     self[name] = methods[name].bind(self);
   }
 
@@ -226,4 +226,67 @@ test("pulling a caption focuses the strip once the pull begins, once", () => {
 
   assert.equal(self.dragged, true);
   assert.deepEqual(calls, [{ what: "focus", options: { preventScroll: true } }]);
+});
+
+// A strip root that keeps its attributes, and that the browser may or may not
+// show a focus ring on (what :focus-visible says).
+function ringed(focusVisible) {
+  const made = strip();
+  const attrs = new Set();
+
+  made.root.setAttribute = (name) => attrs.add(name);
+  made.root.removeAttribute = (name) => attrs.delete(name);
+  made.root.matches = (selector) => selector === ":focus-visible" && focusVisible;
+
+  return { ...made, attrs };
+}
+
+test("Ctrl+Shift+L marks the strip where the browser draws no ring for it", () => {
+  // Chrome does not count a key with Ctrl in it as a keyboard: straight after
+  // a click, the strip had focus and :focus-visible was false.
+  const { self, attrs } = ringed(false);
+
+  self.onWindowKey(key());
+
+  assert.equal(attrs.has("data-key-focus"), true);
+});
+
+test("it leaves the strip unmarked where the browser draws the ring itself", () => {
+  const { self, attrs } = ringed(true);
+
+  self.onWindowKey(key());
+
+  assert.equal(attrs.has("data-key-focus"), false);
+});
+
+test("the mark goes when the strip is pressed on and when focus leaves it", () => {
+  const { self, attrs } = ringed(false);
+
+  self.onWindowKey(key());
+  assert.equal(attrs.has("data-key-focus"), true);
+
+  self.onDown(press());
+  assert.equal(attrs.has("data-key-focus"), false);
+
+  self.onWindowKey(key());
+  self.$refs.root.matches = () => false;
+  self.hideKeyRing();
+  assert.equal(attrs.has("data-key-focus"), false);
+});
+
+test("a key that is not Ctrl+Shift+L marks nothing", () => {
+  const { self, attrs } = ringed(false);
+
+  self.onWindowKey(key({ shiftKey: false }));
+  self.onWindowKey(key({ code: "KeyK" }));
+
+  assert.equal(attrs.size, 0);
+});
+
+test("a strip that cannot take attributes does not break the key", () => {
+  const { self, calls } = strip();
+
+  self.onWindowKey(key());
+
+  assert.deepEqual(calls, [{ what: "focus", options: undefined }]);
 });

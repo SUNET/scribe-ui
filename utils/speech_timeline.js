@@ -197,6 +197,7 @@ export default {
         @mouseleave="onLeave"
         @mousedown="onDown"
         @focus="syncAria(true)"
+        @blur="hideKeyRing"
         @keydown="onKey"
         @wheel="onWheel"
         @gesturestart="onGesture"
@@ -926,9 +927,39 @@ export default {
 
       event.preventDefault();
       this.focusStrip();
+      this.showKeyRing();
+    },
+
+    // The browser decides whether a focused element shows its ring, and
+    // Chrome does not count a key with Ctrl in it as a keyboard: pressing
+    // Ctrl+Shift+L straight after a click with the mouse moved focus to the
+    // strip and showed nothing, so a reader could not tell where it went
+    // (2.4.7). Measured in the running page: :focus-visible false after the
+    // click and the shortcut, true after any plain key (an arrow, Tab) first.
+    // So where the browser shows no ring, the strip is marked and the page's
+    // own ring is drawn for the mark (.speech-timeline[data-key-focus]). It
+    // goes with the next click on the strip and when focus leaves it.
+    showKeyRing() {
+      const root = this.$refs.root;
+
+      if (!root || document.activeElement !== root) return;
+      if (typeof root.setAttribute !== "function") return;
+      if (typeof root.matches === "function" && root.matches(":focus-visible")) return;
+
+      root.setAttribute("data-key-focus", "");
+    },
+
+    hideKeyRing() {
+      const root = this.$refs.root;
+
+      if (root && typeof root.removeAttribute === "function") {
+        root.removeAttribute("data-key-focus");
+      }
     },
 
     onDown(event) {
+      this.hideKeyRing();
+
       const seconds = this.secondsAt(event.clientX);
       const found = this.captionAt(seconds);
 

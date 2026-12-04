@@ -2462,6 +2462,37 @@ class TestFocusReachesTheStrip:
             assert "KeyL" not in text, name
             assert "=== 'l'" not in text and '=== "l"' not in text, name
 
+    def test_the_key_draws_the_ring_where_the_browser_draws_none(self):
+        """
+        Chrome does not count a key with Ctrl in it as a keyboard, so after a
+        click with the mouse the shortcut moved focus and showed nothing
+        (2.4.7). Found in the running page: :focus-visible false after click
+        and shortcut, true after any plain key.
+        """
+
+        source = self.source()
+        key = method(source, "onWindowKey(event) {")
+        mark = method(source, "showKeyRing() {")
+        unmark = method(source, "hideKeyRing() {")
+
+        assert key.index("this.focusStrip();") < key.index("this.showKeyRing();")
+        assert 'matches(":focus-visible")' in mark
+        assert 'root.setAttribute("data-key-focus", "")' in mark
+        assert 'root.removeAttribute("data-key-focus")' in unmark
+        # Gone on the next click on the strip and when focus leaves it.
+        down = method(source, "onDown(event) {")
+        assert down.index("this.hideKeyRing();") < down.index("const seconds = this.secondsAt(")
+        root = source[source.index('class="speech-timeline"') :]
+        assert '@blur="hideKeyRing"' in root[: root.index(">\n        <canvas")]
+
+    def test_the_mark_is_drawn_with_the_pages_own_ring(self):
+        styles = pathlib.Path("utils/styles.py").read_text()
+        rule = styles[styles.index(".speech-timeline[data-key-focus] {") :]
+        rule = rule[: rule.index("}")]
+
+        assert "outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary);" in rule
+        assert "outline-offset: 2px;" in rule
+
     def test_it_is_in_the_shortcuts_dialog_only_where_there_is_a_strip(self):
         from utils.srt_render import TIMELINE_FOCUS_KEY, TIMELINE_KEYS
 
