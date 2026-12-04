@@ -490,13 +490,17 @@ def rtf_statistics(stats) -> str:
     dialog's own cells (table_rows), the figures of the transcript as a
     whole in a table of their own, and the notes. It is all English and
     names, in a document of any language, so it is left out of the spelling
-    check and marked as English.
+    check and marked as English. It starts a page of its own.
     """
 
     rows = table_rows(stats)
     last = len(rows) - 1
     out = [
-        rf"\pard\f0\fs20\lang{RTF_ENGLISH}\sb360\sa120\keepn "
+        # On a page of its own at the end, so that it is always the same
+        # place and the tables are not split from the transcript by chance.
+        # A hard \page: LibreOffice leaves \pagebb (page break before) out.
+        r"\page "
+        + rf"\pard\f0\fs20\lang{RTF_ENGLISH}\sb0\sa120\keepn "
         + r"{\b Speaker statistics}\par "
     ]
 

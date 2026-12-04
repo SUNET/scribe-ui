@@ -176,7 +176,7 @@ class TestRtf:
 
         assert out.endswith("}")
         assert out.index("Hello") < out.index("Speaker statistics")
-        assert r"{\noproof \pard" in out
+        assert r"{\noproof \page \pard" in out
         assert r"{\b Speaker statistics}\par" in out
 
     def test_the_text_before_it_is_what_it_was(self):
@@ -226,6 +226,18 @@ class TestRtf:
         out = rtf_statistics(editor_statistics(make_editor()))
 
         assert out.startswith(r"{\noproof ") and out.endswith("}")
+
+    def test_it_starts_a_page_of_its_own(self):
+        out = rtf(make_editor(), statistics=True)
+        start = out.index(r"{\noproof ")
+        section = out[start:]
+
+        # One hard break, right before the title, none anywhere else. It is
+        # \page and not \pagebb, which LibreOffice leaves out.
+        assert len(re.findall(r"\\page(?![a-z])", out)) == 1
+        assert section.startswith(r"{\noproof \page \pard")
+        assert section.index(r"\page ") < section.index("Speaker statistics")
+        assert r"\pagebb" not in out
 
     def test_it_is_marked_as_english(self):
         out = rtf_statistics(editor_statistics(make_editor()))
