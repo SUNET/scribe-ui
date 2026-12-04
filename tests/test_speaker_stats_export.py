@@ -38,6 +38,7 @@ from utils.srt_export import (
     STATISTICS_FORMATS,
     STATISTICS_SUFFIX,
     rtf_statistics,
+    rtf_text,
     statistics_file_name,
     statistics_note,
     statistics_sidecar,
@@ -230,8 +231,10 @@ class TestRtf:
 
         for line in text.split("\n"):
             if line.strip():
-                assert line.replace(" ", "") or True
-                assert line.split(":")[0].strip().replace("\\", "") in out
+                # Every line is in the section as RTF writes it (a name or
+                # the title in bold), whatever it holds: a no-break space
+                # as an escape, not as the character.
+                assert rtf_text(line) in out, line
 
 
 class TestWhatIsSaved:

@@ -31,10 +31,16 @@ from utils.speaker_stats import (
     LIMITATIONS,
     NO_SPEAKER_LABEL,
     SPEECH_GAP,
+    TABLE_HEADERS,
+    basis_notes,
+    count,
     csv_cell,
     editor_statistics,
+    integer,
+    length_line,
     merge,
     notes,
+    number,
     percent,
     speaker_key,
     speaker_statistics,
@@ -483,6 +489,20 @@ class TestFollowsTheEditor:
         assert after.words == before.words - 3
         assert after.seconds == pytest.approx(before.seconds)
 
+    def test_editing_the_text_changes_the_words_and_not_the_time_without_word_timings_too(self):
+        # "Editing the text changes the word counts, but not the speaking
+        # time" (the dialog says so) holds where the time is the paragraph's.
+        editor = SRTEditor("id", "txt", "f")
+        editor.data_format = "txt"
+        editor.captions.append(SRTCaption(1, "00:00:00,000", "00:00:04,000", "a b c", speaker="A"))
+        before = editor_statistics(editor)
+
+        editor.captions[0].text = "a b c d e f"
+        after = editor_statistics(editor)
+
+        assert (before.words, after.words) == (3, 6)
+        assert row_of(after, "A").seconds == row_of(before, "A").seconds == pytest.approx(4.0)
+
     def test_renaming_a_speaker_moves_the_row(self):
         editor = self.editor()
 
@@ -584,7 +604,18 @@ class TestWriting:
         sentence = summary_sentence(self.stats())
 
         assert "2 speakers" in sentence and "3 turns" in sentence
-        assert "Most speaking time: Maria" in sentence
+        assert "Most active speaker: Maria, with 0:09 of speaking time\u00a0(81.8\u00a0%)." in sentence
+
+    def test_the_sentence_names_the_figure_beside_the_time(self):
+        # "22:18" alone does not say what it is a time of.
+        sentence = summary_sentence(self.stats())
+
+        assert "of speaking time" in sentence
+
+    def test_the_figure_and_its_share_never_part(self):
+        # The share is kept with "time", so a break cannot leave "(55.2 %)"
+        # on a line of its own: a no-break space before the bracket.
+        assert "time\u00a0(" in summary_sentence(self.stats())
 
     def test_the_sentence_of_nothing(self):
         assert "nothing" in summary_sentence(speaker_statistics([])).lower()
@@ -595,13 +626,30 @@ class TestWriting:
         for sentence in LIMITATIONS:
             assert sentence in said
 
-        assert "not silence" in said
+        assert "can hold silence, music, noise or speech that is not in the transcript" in said
+        assert "not silence" not in said
         assert "estimates" in said
 
     def test_the_notes_say_what_was_not_timed(self):
         stats = speaker_statistics([Paragraph("A", "x y", 3.0, 3.0)])
 
-        assert "had no timing" in " ".join(notes(stats))
+        said = " ".join(notes(stats))
+
+        assert "1 paragraph has no start or end time, so it is left out of all time figures." in said
+        assert "every time" not in said and "had no timing" not in said
+
+    def test_several_paragraphs_with_no_timing_agree_in_number(self):
+        stats = speaker_statistics(
+            [Paragraph("A", "x", 3.0, 3.0), Paragraph("A", "y", 4.0, 4.0)]
+        )
+
+        assert "2 paragraphs have no start or end time, so they are left out of all time figures." in " ".join(
+            basis_notes(stats)
+        )
+
+    def test_the_files_and_the_dialog_head_the_same_text_alike(self):
+        assert "\nAbout these figures\n" in statistics_text(self.stats())
+        assert "How to read" not in statistics_text(self.stats())
 
     def test_the_text_says_what_it_is_and_holds_each_speaker(self):
         text = statistics_text(self.stats())
@@ -626,6 +674,131 @@ class TestWriting:
 
     def test_the_csv_carries_the_notes(self):
         assert "estimates" in statistics_csv(self.stats())
+
+
+class TestNumbersAreWrittenAlike:
+    """
+    One way to write a number, as the activity overview does: a point for
+    decimals and a no-break space between thousands, so that "6 000" cannot
+    be read as "6,000" or "six" by a reader whose language uses the comma for
+    decimals, and cannot break across lines.
+    """
+
+    @pytest.mark.parametrize(
+        "value, written",
+        [
+            (0, "0"),
+            (7, "7"),
+            (999, "999"),
+            (1000, "1\u00a0000"),
+            (6000, "6\u00a0000"),
+            (12345, "12\u00a0345"),
+            (1000000, "1\u00a0000\u00a0000"),
+        ],
+    )
+    def test_whole_numbers(self, value, written):
+        assert integer(value) == written
+
+    @pytest.mark.parametrize(
+        "value, decimals, written",
+        [
+            (0, 1, "0.0"),
+            (94.25, 1, "94.3"),
+            (999.95, 1, "1\u00a0000.0"),
+            (1234.56, 1, "1\u00a0234.6"),
+            (148.4, 0, "148"),
+            (12345.5, 0, "12\u00a0346"),
+        ],
+    )
+    def test_decimals_keep_the_point_and_group_only_the_whole_part(self, value, decimals, written):
+        assert number(value, decimals) == written
+
+    def test_nothing_to_write_is_a_dash(self):
+        assert number(None) == "–"
+
+    def test_a_count_groups_too(self):
+        assert count(6000, "word") == "6\u00a0000\u00a0words"
+        assert count(1, "turn") == "1\u00a0turn"
+        assert count(0, "turn") == "0\u00a0turns"
+
+    def test_the_table_groups_turns_and_words(self):
+        stats = speaker_statistics([Paragraph("A", "w " * 1500, 0, 600)])
+        row = table_rows(stats)[0]
+
+        assert row[3] == "1\u00a0500"
+
+    def test_the_sentence_groups_the_words(self):
+        stats = speaker_statistics([Paragraph("A", "w " * 2500, 0, 600)])
+
+        assert "2\u00a0500\u00a0words" in summary_sentence(stats)
+
+    def test_the_text_file_groups_them_the_same_way(self):
+        stats = speaker_statistics([Paragraph("A", "w " * 2500, 0, 600)])
+
+        assert "  Words: 2\u00a0500 (" in statistics_text(stats)
+        assert "  Words: 2\u00a0500\n" in statistics_text(stats)
+
+    def test_the_csv_does_not(self):
+        # A file for a spreadsheet: plain numbers, nothing it would read as text.
+        stats = speaker_statistics([Paragraph("A", "w " * 2500, 0, 600)])
+        rows = list(csv.reader(io.StringIO(statistics_csv(stats))))
+        header = rows[0]
+
+        assert rows[1][header.index("Words")] == "2500"
+        assert "\u00a0" not in statistics_csv(stats)
+
+
+class TestTheTableHeaders:
+    def test_a_share_keeps_its_percent_sign_with_the_word_before_it(self):
+        shares = [h for h in TABLE_HEADERS if h.endswith("%")]
+
+        assert shares, "no share columns"
+        assert all(h.endswith(",\u00a0%") for h in shares)
+
+    def test_no_header_has_a_plain_space_before_the_sign(self):
+        assert not any(h.endswith(", %") for h in TABLE_HEADERS)
+
+    def test_the_length_of_a_turn_is_called_a_length(self):
+        assert "Average turn length" in TABLE_HEADERS
+        assert "Average turn" not in TABLE_HEADERS
+
+    def test_one_header_to_a_cell(self):
+        assert len(TABLE_HEADERS) == len(table_rows(speaker_statistics([Paragraph("A", "a", 0, 1)]))[0])
+
+
+class TestWhatIsSaidOfTheLength:
+    def test_the_media_length_when_it_is_known(self):
+        stats = speaker_statistics([Paragraph("A", "a", 0, 10)], media_seconds=125.0)
+
+        assert length_line(stats) == ("Media length", "2:05")
+
+    def test_where_the_last_paragraph_ends_when_it_is_not(self):
+        stats = speaker_statistics([Paragraph("A", "a", 0, 10)])
+
+        assert length_line(stats) == ("Transcript ends at", "0:10")
+
+    def test_the_text_file_names_it_so(self):
+        text = statistics_text(speaker_statistics([Paragraph("A", "a", 0, 10)], media_seconds=125.0))
+
+        assert "  Media length: 2:05" in text
+        assert "  Length:" not in text
+
+    def test_nothing_is_said_in_the_usual_case(self):
+        # Word timings and a known media length: the dialog's own text says
+        # all there is to say, and no note is added.
+        paragraph = Paragraph("A", "a", 0, 10)
+        stats = speaker_statistics(
+            [paragraph],
+            timed_words=lambda caption: words((1.0, 2.0)),
+            media_seconds=125.0,
+        )
+
+        assert basis_notes(stats) == []
+
+    def test_a_length_that_is_not_the_medias_is_said_not_to_be(self):
+        stats = speaker_statistics([Paragraph("A", "a", 0, 10)])
+
+        assert "The length of the media is not known" in " ".join(basis_notes(stats))
 
 
 class TestAFormulaIsNotAFormula:

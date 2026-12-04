@@ -673,7 +673,7 @@ SHARE_BAR_STYLES = """
 <style>
     .share-bars {
         --share-bar: var(--color-brand-primary);
-        --share-track: #e5e7eb;
+        --share-track: #dbe3ee;
         font-family: var(--font-sans);
         font-size: 0.875rem;
         line-height: 1.25rem;
@@ -685,14 +685,14 @@ SHARE_BAR_STYLES = """
         width: 100%;
     }
     .body--dark .share-bars {
-        --share-track: #2c313a;
+        --share-track: #26364a;
     }
     /* One row a speaker: a name, the bar, the figures. The columns are in
        rem and the same in every row, so the bars start and end alike and
        grow with the reader's text size (WCAG 1.4.4). */
     .share-bar-row {
         display: grid;
-        grid-template-columns: 8rem minmax(0, 1fr) 9.5rem;
+        grid-template-columns: 8rem minmax(0, 1fr) 4.5rem;
         column-gap: 0.75rem;
         align-items: center;
     }
@@ -700,11 +700,13 @@ SHARE_BAR_STYLES = """
         min-width: 0;
         overflow-wrap: anywhere;
     }
+    /* The track is a lighter tone of the bar's own colour, square: the
+       bar starts at a baseline, and only its far end, where the value is,
+       is rounded. */
     .share-bar-track {
         display: block;
         height: 1.125rem;
         background: var(--share-track);
-        border-radius: 3px;
         overflow: hidden;
     }
     /* A share too small to see is still a sliver; no bar at all means no
@@ -714,7 +716,7 @@ SHARE_BAR_STYLES = """
         height: 100%;
         min-width: 2px;
         background: var(--share-bar);
-        border-radius: 3px;
+        border-radius: 0 4px 4px 0;
     }
     .share-bar-value {
         text-align: right;
@@ -748,7 +750,7 @@ def share_bars(items: Iterable[tuple]) -> str:
     """
     Horizontal bars for shares of a whole, as HTML: one row for each
     (name, share, figures) with the share a fraction (0.42 for 42 %) and the
-    figures the text shown beside the bar ("22:18 · 55.2 %").
+    figures the text shown beside the bar ("55.2 %"): one value to a bar.
 
     The scale is the whole, 0 to 100 %, not the longest bar: a speaker with
     a half of the time has half the width, however the others are spread.

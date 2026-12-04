@@ -137,9 +137,34 @@ class TestTheLook:
         assert ".body--dark .share-bars" in SHARE_BAR_STYLES
 
     def test_sizes_are_rem_so_they_follow_the_text_size(self):
-        css = re.sub(r"min-width: 2px;|border-radius: 3px;", "", SHARE_BAR_STYLES)
+        css = re.sub(r"min-width: 2px;|border-radius: 0 4px 4px 0;", "", SHARE_BAR_STYLES)
 
         assert not re.findall(r"\d+px", css)
+
+    def test_the_bar_starts_square_at_its_baseline_and_is_rounded_only_where_the_value_ends(self):
+        track = SHARE_BAR_STYLES[SHARE_BAR_STYLES.index(".share-bar-track {") :][:300]
+        fill = SHARE_BAR_STYLES[SHARE_BAR_STYLES.index(".share-bar-fill {") :][:300]
+
+        assert "border-radius" not in track
+        assert "border-radius: 0 4px 4px 0;" in fill
+
+    def test_the_track_is_a_lighter_tone_of_the_bars_own_colour(self):
+        light = re.search(r"--share-track: (#[0-9a-f]{6});", SHARE_BAR_STYLES).group(1)
+        dark = re.search(r"\.body--dark \.share-bars \{\s*--share-track: (#[0-9a-f]{6});", SHARE_BAR_STYLES).group(1)
+
+        assert light == "#dbe3ee" and dark == "#26364a"
+        assert "--share-bar: var(--color-brand-primary);" in SHARE_BAR_STYLES
+
+    def test_a_bar_stands_out_from_its_track_by_three_to_one_in_both_themes(self):
+        # WCAG 1.4.11: the bar is the information, the track is what it is seen against.
+        from utils.chart_tables import contrast
+
+        assert contrast("#082954", "#dbe3ee") >= 3
+        assert contrast("#5b9bd5", "#26364a") >= 3
+
+    def test_the_figure_column_fits_a_share_and_no_more(self):
+        # "100.0 %" is the widest figure a bar carries; the time is not there.
+        assert "grid-template-columns: 8rem minmax(0, 1fr) 4.5rem;" in SHARE_BAR_STYLES
 
     def test_a_narrow_card_puts_the_bar_under_the_name(self):
         assert "@container (max-width: 30rem)" in SHARE_BAR_STYLES

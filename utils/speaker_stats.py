@@ -60,9 +60,10 @@ Overlapping speech
 
 Time without transcribed speech
     The length of the recording (or, where that is not known, the end of the
-    last paragraph) less the time in which anyone speaks. It is "no
-    transcribed speech", not silence: a filler the model left out, music or
-    a speaker it did not catch is in it.
+    last paragraph) less the time in which anyone speaks. It is named for
+    what is measured, nothing transcribed, and not "silence": silence is in
+    it, and so are music, noise and speech the model left out or did not
+    catch.
 
 Turn length
     From the first timed start to the last timed end of the turn, so a
@@ -92,43 +93,63 @@ NO_SPEAKER_LABEL = "No speaker"
 NBSP = " "
 
 # What the figures are, said wherever they are shown (see the module text).
+# The dialog says the short ABOUT; the export files say the whole of this and
+# METHOD, since a file is read without the dialog.
 LIMITATIONS = (
-    "These figures are estimates derived from the transcription and its "
-    "speaker diarisation, not measurements of the audio.",
-    "Wrong speaker assignments, inaccurate timestamps, transcription errors "
-    "and whether the transcription is verbatim or not can all change them.",
-    "They describe the transcript. They are not an assessment of anyone's "
-    "behaviour.",
+    "These figures are estimates: mistakes in the transcript, such as a "
+    "paragraph with the wrong speaker, carry over into them.",
+    "Word counts also depend on whether the transcript is verbatim, with "
+    "fillers and repetitions written out, or not.",
+    "They describe the transcript, not anyone's behaviour.",
 )
 
-# How the figures are worked out, in short, for the dialog and the export.
+# The dialog's own text under "About these figures": what a reader needs to
+# read the figures, in the site's words. What differs from one transcript to
+# the next is in basis_notes().
+# The heading of both: the dialog's section and the files'.
+ABOUT_HEADING = "About these figures"
+
+ABOUT = (
+    "Speaking time is taken from the timing of each word in the transcript. "
+    "Editing the text changes the word counts, but not the speaking time. "
+    "When two people talk at the same time, the time counts for both.",
+    "These figures are estimates: mistakes in the transcript, such as a "
+    "paragraph with the wrong speaker, carry over into them. They describe "
+    "the transcript, not anyone's behaviour.",
+)
+
+# How the figures are worked out, for the export files.
 METHOD = (
-    "A turn is a run of paragraphs by the same speaker.",
+    "A turn lasts until another speaker takes over: paragraphs in a row by "
+    "the same speaker are one turn.",
     "Words are counted in the text as it is now.",
     "Speaking time is the time in which the speaker's words are timed, words "
-    "0.3 s or less apart counted as one stretch. Where a paragraph has no "
-    "timed words, its own start and end are used.",
+    "0.3\u00a0s or less apart counted as one stretch. Where a paragraph has "
+    "no timed words, its own start and end are used.",
     "Overlapping speech counts in full for every speaker in it, and is also "
     "given as a total of its own. Shares of speaking time are shares of the "
     "sum of the speakers' times.",
-    "Time without transcribed speech is the length of the recording less the "
-    "time in which anyone speaks. It is not silence: it can hold music, noise "
-    "or speech the model did not transcribe.",
+    "Time without transcribed speech is the length of the media less the "
+    "time in which anyone speaks. It can hold silence, music, noise or "
+    "speech that is not in the transcript.",
 )
 
 BASIS_WORDS = "words"
 BASIS_PARAGRAPHS = "paragraphs"
 BASIS_MIXED = "mixed"
 
+# Said only where this transcript differs from the usual (basis_notes()).
 BASIS_TEXT = {
-    BASIS_WORDS: "Speaking time is from the word timings.",
+    BASIS_WORDS: "",
     BASIS_PARAGRAPHS: (
-        "Speaking time is from the paragraphs' own start and end times: the "
-        "word timings were not available."
+        "This transcript has no timing for single words, so speaking time is "
+        "taken from where each paragraph starts and ends, pauses inside it "
+        "included."
     ),
     BASIS_MIXED: (
-        "Speaking time is from the word timings where a paragraph has them "
-        "and from its own start and end where it has none."
+        "For some paragraphs the transcript has no timing for single words. "
+        "Their speaking time is taken from where the paragraph starts and "
+        "ends."
     ),
 }
 
@@ -136,10 +157,10 @@ LENGTH_MEDIA = "media"
 LENGTH_TRANSCRIPT = "transcript"
 
 LENGTH_TEXT = {
-    LENGTH_MEDIA: "the length of the recording",
+    LENGTH_MEDIA: "",
     LENGTH_TRANSCRIPT: (
-        "the end of the last paragraph (the length of the recording is not "
-        "known)"
+        "The length of the media is not known, so time without transcribed "
+        "speech is counted up to the end of the last paragraph."
     ),
 }
 
@@ -541,15 +562,37 @@ def percent(fraction: Optional[float]) -> str:
     return f"{_half_up(fraction * 100, 1)}{NBSP}%"
 
 
+def _grouped(text: str) -> str:
+    """
+    A written number with its thousands set apart by a space that does not
+    break ("6\u00a0000", "1\u00a0234.5"): the site's way (the activity overview),
+    and the same in every language the page may be read in, since a comma
+    is a decimal point to some of its readers. The decimals are untouched.
+    """
+
+    sign = "-" if text.startswith("-") else ""
+    whole, point, fraction = text.lstrip("-").partition(".")
+
+    return f"{sign}{int(whole):,}".replace(",", NBSP) + point + fraction
+
+
+def integer(value: int) -> str:
+    """
+    A whole number as the page writes it: "84", "6\u00a0000".
+    """
+
+    return _grouped(str(int(value)))
+
+
 def number(value: Optional[float], decimals: int = 1) -> str:
     """
-    A figure with the given decimals, half up, or a dash.
+    A figure with the given decimals, half up, thousands set apart, or a dash.
     """
 
     if value is None:
         return "–"
 
-    return _half_up(value, decimals)
+    return _grouped(_half_up(value, decimals))
 
 
 def clock(seconds: Optional[float]) -> str:
@@ -575,20 +618,22 @@ def count(value: int, noun: str) -> str:
     "1 turn", "3 turns".
     """
 
-    return f"{value}{NBSP}{noun}" if value == 1 else f"{value}{NBSP}{noun}s"
+    return f"{integer(value)}{NBSP}{noun}" if value == 1 else f"{integer(value)}{NBSP}{noun}s"
 
 
+# A share's header keeps its "%" with the word before it: a header that wraps
+# must not leave the sign alone on a line.
 TABLE_HEADERS = (
     "Speaker",
     "Turns",
-    "Turns, %",
+    f"Turns,{NBSP}%",
     "Words",
-    "Words, %",
+    f"Words,{NBSP}%",
     "Words per turn",
     "Speaking time",
-    "Speaking time, %",
+    f"Speaking time,{NBSP}%",
     "Words per minute",
-    "Average turn",
+    "Average turn length",
 )
 
 
@@ -639,9 +684,9 @@ def table_rows(stats: Statistics) -> List[List[str]]:
     def cells(row: Row) -> List[str]:
         return [
             row.label,
-            str(row.turns),
+            integer(row.turns),
             percent(row.turn_share),
-            str(row.words),
+            integer(row.words),
             percent(row.word_share),
             number(row.words_per_turn),
             clock(row.seconds),
@@ -653,6 +698,19 @@ def table_rows(stats: Statistics) -> List[List[str]]:
     return [cells(row) for row in stats.rows] + [cells(whole_transcript(stats))]
 
 
+def length_line(stats: Statistics) -> Tuple[str, str]:
+    """
+    The length the time without transcribed speech is measured against, as
+    (name, value): the media's where it is known, otherwise where the last
+    paragraph ends, and said so.
+    """
+
+    if stats.length_basis == LENGTH_MEDIA:
+        return ("Media length", clock(stats.length_seconds))
+
+    return ("Transcript ends at", clock(stats.length_seconds))
+
+
 def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
     """
     The figures that belong to the whole transcript and not to a speaker, as
@@ -660,33 +718,35 @@ def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
     """
 
     return [
-        ("Speakers", str(stats.speakers)),
-        ("Paragraphs", str(stats.paragraphs)),
+        ("Speakers", integer(stats.speakers)),
+        ("Paragraphs", integer(stats.paragraphs)),
         ("Overlapping speech", clock(stats.overlap_seconds)),
         ("Time without transcribed speech", clock(stats.no_speech_seconds)),
-        ("Length", clock(stats.length_seconds)),
+        length_line(stats),
     ]
 
 
 def basis_notes(stats: Statistics) -> List[str]:
     """
-    What the figures of this transcript rest on, as far as it differs from
-    one to the next: where the speaking time comes from, what is left out of
-    it, and what the time without transcribed speech is measured against.
+    What a reader of this transcript's figures needs to be told beyond the
+    usual (ABOUT): speaking time taken from the paragraphs where words have
+    no timing, paragraphs with no timing at all, and a length that is the
+    transcript's and not the media's. None for a transcript with word timings
+    and a known media length.
     """
 
-    lines = [BASIS_TEXT[stats.basis]]
+    lines = [BASIS_TEXT[stats.basis]] if BASIS_TEXT[stats.basis] else []
 
-    if stats.untimed_paragraphs:
+    if stats.untimed_paragraphs == 1:
+        lines.append("1 paragraph has no start or end time, so it is left out of all time figures.")
+    elif stats.untimed_paragraphs:
         lines.append(
-            f"{count(stats.untimed_paragraphs, 'paragraph')} had no timing and "
-            "is not in any time."
+            f"{integer(stats.untimed_paragraphs)} paragraphs have no start or end "
+            "time, so they are left out of all time figures."
         )
 
-    lines.append(
-        "Time without transcribed speech is measured against "
-        f"{LENGTH_TEXT[stats.length_basis]}."
-    )
+    if LENGTH_TEXT[stats.length_basis]:
+        lines.append(LENGTH_TEXT[stats.length_basis])
 
     return lines
 
@@ -702,7 +762,8 @@ def notes(stats: Statistics) -> List[str]:
 
 def summary_sentence(stats: Statistics) -> str:
     """
-    One sentence for the top of the dialog: how many speakers, who spoke most.
+    The top of the dialog: how many speakers, turns and words, and who
+    spoke most.
     """
 
     if not stats.paragraphs:
@@ -716,8 +777,8 @@ def summary_sentence(stats: Statistics) -> str:
     if stats.speaking_seconds > 0 and stats.rows:
         top = stats.rows[0]
         parts.append(
-            f"Most speaking time: {top.label}, {clock(top.seconds)} "
-            f"({percent(top.time_share)})."
+            f"Most active speaker: {top.label}, with {clock(top.seconds)} of "
+            f"speaking time{NBSP}({percent(top.time_share)})."
         )
 
     return " ".join(parts)
@@ -764,7 +825,7 @@ def statistics_csv(stats: Statistics) -> str:
             "Speaking time (s)",
             "Speaking time (share)",
             "Words per minute",
-            "Average turn (s)",
+            "Average turn length (s)",
         ]
     )
 
@@ -809,7 +870,9 @@ def statistics_csv(stats: Statistics) -> str:
     writer.writerow(["Note"])
 
     for line_of_text in notes(stats):
-        writer.writerow([line_of_text])
+        # Plain spaces: a file for a spreadsheet has no use for the page's
+        # non-breaking ones.
+        writer.writerow([line_of_text.replace(NBSP, " ")])
 
     return out.getvalue()
 
@@ -825,14 +888,14 @@ def statistics_text(stats: Statistics) -> str:
 
     for row in stats.rows:
         out.append(row.label)
-        out.append(f"  Turns: {row.turns} ({percent(row.turn_share)})")
-        out.append(f"  Words: {row.words} ({percent(row.word_share)})")
+        out.append(f"  Turns: {integer(row.turns)} ({percent(row.turn_share)})")
+        out.append(f"  Words: {integer(row.words)} ({percent(row.word_share)})")
         out.append(f"  Words per turn: {number(row.words_per_turn)}")
         out.append(
             f"  Speaking time: {clock(row.seconds)} ({percent(row.time_share)})"
         )
         out.append(f"  Words per minute: {number(row.words_per_minute, 0)}")
-        out.append(f"  Average turn: {clock(row.average_turn_seconds)}")
+        out.append(f"  Average turn length: {clock(row.average_turn_seconds)}")
         out.append("")
 
     out.append("All speakers")
@@ -840,11 +903,11 @@ def statistics_text(stats: Statistics) -> str:
     for name, value in totals_lines(stats):
         out.append(f"  {name}: {value}")
 
-    out.append(f"  Turns: {stats.turns}")
-    out.append(f"  Words: {stats.words}")
+    out.append(f"  Turns: {integer(stats.turns)}")
+    out.append(f"  Words: {integer(stats.words)}")
     out.append(f"  Speaking time: {clock(stats.speaking_seconds)}")
     out.append("")
-    out.append("How to read these figures")
+    out.append(ABOUT_HEADING)
 
     for line_of_text in notes(stats):
         out.append(f"  {line_of_text}")

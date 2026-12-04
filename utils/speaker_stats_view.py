@@ -21,6 +21,11 @@ What utils/speaker_stats.py works out, drawn the way the page's other figures
 are: summary cards, a chart that is a picture only, and the numbers as a
 table that is the real content (utils/chart_tables.py, utils/bar_chart.py).
 
+The words are the reader's: what a figure is, in the site's own terms, beside
+the figure, and not how it is worked out (that is in the export files and in
+utils/speaker_stats.py). Where a figure is not what it usually is for this
+transcript, a note says so (basis_notes()).
+
 A dialog and not a card beside the text: it is looked at when a reader
 wonders, as Information is, and a table of ten columns does not fit the
 narrow column the cards live in. It is worked out when it is opened and not
@@ -30,26 +35,24 @@ Nothing here decides who may see what. The figures are of the transcript the
 reader has open, from what the editor already holds; no request is made.
 """
 
-import html
 import logging
 from typing import List
 
 from nicegui import ui
 
-from utils.bar_chart import NBSP, SHARE_BAR_STYLES, share_bars
-from utils.chart_tables import CHART_STYLES, shown_table, summary_cards
+from utils.bar_chart import SHARE_BAR_STYLES, share_bars
+from utils.chart_tables import CHART_STYLES, summary_cards, table_region
 from utils.common import focus_element
 from utils.speaker_stats import (
+    ABOUT,
+    ABOUT_HEADING,
     LENGTH_MEDIA,
-    LIMITATIONS,
-    METHOD,
     TABLE_HEADERS,
     Statistics,
     basis_notes,
     clock,
-    count,
     editor_statistics,
-    number,
+    integer,
     percent,
     summary_sentence,
     table_rows,
@@ -58,9 +61,10 @@ from utils.speaker_stats import (
 logger = logging.getLogger(__name__)
 
 TITLE = "Speaker statistics"
-NOTHING_MEASURABLE = "There are no timings to measure speaking time from."
+NOTHING_MEASURABLE = "The transcript has no times, so speaking time cannot be worked out."
 FAILED = "The speaker statistics could not be worked out."
-METHOD_SUMMARY = "How the figures are worked out"
+SHARE_HEADING = "Each speaker's share of the speaking time"
+TABLE_CAPTION = "Figures per speaker, most speaking time first"
 
 
 def heading(text: str, level: int = 3) -> None:
@@ -72,52 +76,51 @@ def heading(text: str, level: int = 3) -> None:
 def figure_line(value: str):
     """A card's figure: a line that draws itself, larger than the rest."""
 
-    return lambda: ui.label(value).classes("speaker-stats-figure")
+    return lambda: ui.label(value).classes("stats-tile-count")
 
 
 def cards(stats: Statistics) -> list:
     """
-    The summary as (name, [lines]) pairs, for summary_cards().
+    The summary as (name, [lines]) pairs, for summary_cards(): what is
+    counted for the whole transcript, each with a line that says what it is.
+    What is said of each speaker is in the bars and the table.
     """
 
-    wpm = stats.words_per_minute
     length = clock(stats.length_seconds)
     of_length = (
-        f"in a recording of {length}"
+        f"Media length: {length}"
         if stats.length_basis == LENGTH_MEDIA
-        else f"in a transcript that ends at {length}"
+        else f"Transcript ends at {length}"
     )
 
     return [
-        ("Speakers", [figure_line(str(stats.speakers))]),
         (
-            "Turns",
+            "Speaking time",
             [
-                figure_line(str(stats.turns)),
-                count(stats.paragraphs, "paragraph"),
+                figure_line(clock(stats.speaking_seconds)),
+                "Each speaker's time added up",
+                of_length,
             ],
         ),
         (
-            "Words",
-            [figure_line(str(stats.words))]
-            + ([f"{number(wpm, 0)} words per minute"] if wpm else []),
-        ),
-        (
-            "Speaking time",
-            [figure_line(clock(stats.speaking_seconds)), of_length],
+            "Turns",
+            [
+                figure_line(integer(stats.turns)),
+                "A turn lasts until another speaker takes over",
+            ],
         ),
         (
             "Overlapping speech",
             [
                 figure_line(clock(stats.overlap_seconds)),
-                "counted in full for each speaker in it",
+                "Two or more speaking at the same time",
             ],
         ),
         (
             "Without transcribed speech",
             [
                 figure_line(clock(stats.no_speech_seconds)),
-                "not the same as silence",
+                "Silence, music, noise or speech not in the transcript",
             ],
         ),
     ]
@@ -125,24 +128,25 @@ def cards(stats: Statistics) -> list:
 
 def bar_items(stats: Statistics) -> List[tuple]:
     """
-    (name, share, figures) for each speaker's share of the speaking time.
+    (name, share, figures) for each speaker's share of the speaking time:
+    the figure beside a bar is the share itself, since the time is in the
+    table and a bar carries one value.
     """
 
-    return [
-        (
-            row.label,
-            row.time_share,
-            f"{clock(row.seconds)} · {percent(row.time_share)}",
-        )
-        for row in stats.rows
-    ]
+    return [(row.label, row.time_share, percent(row.time_share)) for row in stats.rows]
+
+
+def section() -> ui.column:
+    """A heading and what it is about, close together; sections are apart."""
+
+    return ui.column().classes("speaker-stats-section w-full")
 
 
 def draw(stats: Statistics) -> None:
     """
     The statistics in the slot that is open: a sentence, cards, the bars,
-    the table and how to read them. Empty or untimed transcripts say so and
-    leave out what there is nothing to draw of.
+    the table and what to know when reading them. Empty or untimed
+    transcripts say so and leave out what there is nothing to draw of.
     """
 
     ui.label(summary_sentence(stats)).classes("speaker-stats-sentence")
@@ -152,42 +156,43 @@ def draw(stats: Statistics) -> None:
 
     summary_cards(cards(stats))
 
-    if stats.speaking_seconds > 0:
-        heading("Share of speaking time")
+    with section():
+        if stats.speaking_seconds > 0:
+            heading(SHARE_HEADING)
 
-        # A picture: the table says the same in words and numbers.
-        with ui.element("div").classes("w-full").props('aria-hidden="true"'):
-            ui.html(share_bars(bar_items(stats)), sanitize=False).classes("w-full")
-    else:
-        ui.label(NOTHING_MEASURABLE).classes("speaker-stats-sentence")
+            # A picture: the table says the same in words and numbers.
+            with ui.element("div").classes("w-full").props('aria-hidden="true"'):
+                ui.html(share_bars(bar_items(stats)), sanitize=False).classes("w-full")
+        else:
+            ui.label(NOTHING_MEASURABLE).classes("speaker-stats-sentence")
 
-    heading("Per speaker")
-    ui.html(
-        shown_table(
-            "Figures per speaker, most speaking time first",
-            TABLE_HEADERS,
-            table_rows(stats),
-            numeric=range(1, len(TABLE_HEADERS)),
-        ),
-        sanitize=False,
-    ).classes("w-full")
+    with section():
+        heading("Per speaker")
 
-    heading("How to read these figures")
+        # The region scrolls sideways where the table is wider than the card
+        # (1.4.10) and can be reached with the keyboard; its caption names it.
+        ui.html(
+            '<div class="chart-data chart-table">'
+            + table_region(
+                TABLE_CAPTION,
+                TABLE_HEADERS,
+                table_rows(stats),
+                numeric=range(1, len(TABLE_HEADERS)),
+            )
+            + "</div>",
+            sanitize=False,
+        ).classes("w-full")
 
-    for line in basis_notes(stats):
-        ui.label(line.replace(NBSP, " ")).classes("speaker-stats-note")
+    with section():
+        heading(ABOUT_HEADING)
 
-    ui.label(" ".join(LIMITATIONS)).classes("speaker-stats-note")
+        ui.label(ABOUT[0]).classes("speaker-stats-note")
 
-    # How they are worked out: behind a native disclosure, in the look of the
-    # page's other ones. Fixed text, escaped all the same.
-    items = "".join(f"<li>{html.escape(line)}</li>" for line in METHOD)
-    ui.html(
-        '<details class="chart-data speaker-stats-method">'
-        f"<summary>{html.escape(METHOD_SUMMARY)}</summary><ul>{items}</ul>"
-        "</details>",
-        sanitize=False,
-    ).classes("w-full")
+        # Where this transcript is not as the paragraph above assumes.
+        for line in basis_notes(stats):
+            ui.label(line).classes("speaker-stats-note")
+
+        ui.label(ABOUT[1]).classes("speaker-stats-note")
 
 
 class SpeakerStatisticsDialog:

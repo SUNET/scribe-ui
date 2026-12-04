@@ -1721,32 +1721,54 @@ theme_styles = """
         gap: 1rem;
     }
     .speaker-stats-body {
-        gap: 1.25rem;
+        gap: 2rem;
+    }
+    /* A heading and what it is about, close together: the sections are what
+       is set apart. */
+    .speaker-stats-section {
+        gap: 0.5rem;
+        min-width: 0;
     }
     .speaker-stats-heading {
         font-size: 1.125rem;
         font-weight: 600;
         color: var(--color-text-primary);
+        text-wrap: balance;
     }
+    /* The heading already sits close to its table: the table's own space
+       above it is for a table under a disclosure. */
+    .speaker-stats-section .chart-data {
+        margin-top: 0;
+    }
+    /* A summary sentence is short, and where it must break (a narrow phone,
+       a larger text size) not with one word or a percentage on a line of
+       its own. */
     .speaker-stats-sentence {
         font-size: 1rem;
         color: var(--color-text-primary);
+        text-wrap: pretty;
     }
+    /* Reading text is kept to a line a reader can follow; the table is not. */
     .speaker-stats-note {
         font-size: 0.9375rem;
         line-height: 1.4rem;
         color: var(--color-text-secondary);
+        max-width: 68ch;
     }
-    .speaker-stats-figure {
-        font-size: 1.75rem;
-        line-height: 2.25rem;
-        font-weight: 600;
-        color: var(--color-text-primary);
-        font-variant-numeric: tabular-nums;
+    /* Two cards across where there is room and one where there is not,
+       never three and one over: a column is at least 20rem, and the dialog
+       is 60rem less its padding, so a third never fits. Each name and what
+       it says then take a line or two and the figures stand level. */
+    .speaker-stats-body .stats-tiles {
+        grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
     }
-    .speaker-stats-method li {
-        margin-bottom: 0.375rem;
-        color: var(--color-text-secondary);
+    /* The table's headers may break between words (a number column is as
+       wide as its figures, not its header); a row's name and every figure
+       stay on one line, and the region scrolls (.chart-scroll). */
+    .speaker-stats-body .chart-scroll thead th {
+        white-space: normal;
+        min-width: 4.5rem;
+        vertical-align: bottom;
     }
     /* Always in view, so focus can go to Close on opening without the card
        scrolling to its end and hiding the top of what it says. */

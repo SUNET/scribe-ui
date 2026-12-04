@@ -26,16 +26,25 @@ import pathlib
 import re
 
 from utils.bar_chart import share_bars
+from utils.chart_tables import CHART_STYLES, table_region
 from utils.speaker_stats import (
-    BASIS_TEXT,
-    LENGTH_TEXT,
+    ABOUT,
+    ABOUT_HEADING,
     LIMITATIONS,
     METHOD,
+    TABLE_HEADERS,
     basis_notes,
     notes,
     speaker_statistics,
 )
-from utils.speaker_stats_view import FAILED, TITLE, bar_items, cards
+from utils.speaker_stats_view import (
+    FAILED,
+    SHARE_HEADING,
+    TABLE_CAPTION,
+    TITLE,
+    bar_items,
+    cards,
+)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VIEW = (ROOT / "utils" / "speaker_stats_view.py").read_text()
@@ -70,17 +79,24 @@ def written(lines):
 
 
 class TestTheCards:
-    def test_six_cards_in_a_fixed_order(self):
+    def test_four_cards_in_a_fixed_order(self):
         stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), Paragraph("B", "three", 10.0, 20.0), media=30.0)
 
         assert [name for name, _ in cards(stats)] == [
-            "Speakers",
-            "Turns",
-            "Words",
             "Speaking time",
+            "Turns",
             "Overlapping speech",
             "Without transcribed speech",
         ]
+
+    def test_what_is_in_the_sentence_and_the_table_is_not_a_card_as_well(self):
+        # Speakers and words are in the sentence and the table, and the pace
+        # is in the table: a card each repeated them.
+        stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), media=30.0)
+
+        names = [name for name, _ in cards(stats)]
+
+        assert "Speakers" not in names and "Words" not in names
 
     def test_every_card_leads_with_its_figure(self):
         stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), media=30.0)
@@ -88,38 +104,62 @@ class TestTheCards:
         for name, lines in cards(stats):
             assert callable(lines[0]), name
 
-    def test_the_words_card_gives_the_pace_where_there_is_one(self):
-        stats = stats_of(Paragraph("A", "one two three four five six", 0.0, 6.0), media=6.0)
+    def test_the_figure_is_the_sites_own_card_figure(self):
+        assert 'classes("stats-tile-count")' in VIEW
+        assert "speaker-stats-figure" not in VIEW + STYLES
 
-        # 6 words in 6 seconds.
-        assert written(card(cards(stats), "Words")) == ["60 words per minute"]
+    def test_every_card_says_what_its_figure_is(self):
+        stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), media=30.0)
 
-    def test_no_pace_where_nothing_is_timed(self):
-        stats = stats_of(Paragraph("A", "one two", None, None))
+        for name, lines in cards(stats):
+            assert written(lines), name
 
-        assert written(card(cards(stats), "Words")) == []
-
-    def test_the_length_is_said_to_be_the_recordings_when_it_is_known(self):
+    def test_speaking_time_is_each_speakers_added_up_and_gives_the_media_length(self):
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0), media=125.0)
 
-        assert written(card(cards(stats), "Speaking time")) == ["in a recording of 2:05"]
+        assert written(card(cards(stats), "Speaking time")) == [
+            "Each speaker's time added up",
+            "Media length: 2:05",
+        ]
 
-    def test_and_the_transcripts_when_it_is_not(self):
+    def test_without_a_media_length_it_says_where_the_transcript_ends(self):
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0))
 
-        assert written(card(cards(stats), "Speaking time")) == ["in a transcript that ends at 0:10"]
+        assert written(card(cards(stats), "Speaking time")) == [
+            "Each speaker's time added up",
+            "Transcript ends at 0:10",
+        ]
 
-    def test_the_time_without_speech_is_not_called_silence(self):
+    def test_a_turn_lasts_until_another_speaker_takes_over(self):
+        stats = stats_of(Paragraph("A", "one", 0.0, 10.0), Paragraph("B", "two", 10.0, 20.0))
+
+        assert written(card(cards(stats), "Turns")) == ["A turn lasts until another speaker takes over"]
+
+    def test_the_time_without_speech_can_be_silence_and_the_card_does_not_say_it_cannot(self):
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0), media=30.0)
 
         lines = written(card(cards(stats), "Without transcribed speech"))
 
-        assert lines == ["not the same as silence"]
+        assert lines == ["Silence, music, noise or speech not in the transcript"]
+        assert not any("not silence" in line.lower() or "not the same as silence" in line.lower() for line in lines)
 
-    def test_overlap_is_said_to_count_for_each_speaker(self):
+    def test_overlap_is_two_or_more_speaking_at_the_same_time(self):
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0), Paragraph("B", "two", 5.0, 15.0), media=20.0)
 
-        assert written(card(cards(stats), "Overlapping speech")) == ["counted in full for each speaker in it"]
+        assert written(card(cards(stats), "Overlapping speech")) == ["Two or more speaking at the same time"]
+
+    def test_no_card_uses_a_word_the_site_keeps_for_something_else(self):
+        # "Recording" is the original recording on this site; a file's length is its media length.
+        stats = stats_of(Paragraph("A", "one", 0.0, 10.0), media=125.0)
+        text = " ".join(line for _, lines in cards(stats) for line in written(lines)).lower()
+
+        assert "recording" not in text
+
+    def test_the_turns_are_written_as_the_page_writes_numbers(self):
+        paragraphs = [Paragraph("A" if i % 2 else "B", "x", float(i), float(i) + 1) for i in range(1200)]
+        figure = card(cards(stats_of(*paragraphs)), "Turns")[0]
+
+        assert "1\u00a0200" in figure.__closure__[0].cell_contents
 
 
 class TestTheBars:
@@ -130,12 +170,13 @@ class TestTheBars:
 
         assert [name for name, _, _ in items] == ["Many", "Few"]
 
-    def test_the_figures_are_the_time_and_the_share(self):
+    def test_the_figure_beside_a_bar_is_its_share_and_nothing_else(self):
+        # One value to a bar: the time is in the table.
         stats = stats_of(Paragraph("A", "x", 0.0, 30.0), Paragraph("B", "y", 30.0, 40.0), media=40.0)
 
         assert [figures for _, _, figures in bar_items(stats)] == [
-            "0:30 · 75.0 %",
-            "0:10 · 25.0 %",
+            "75.0\u00a0%",
+            "25.0\u00a0%",
         ]
 
     def test_the_share_is_the_one_the_table_gives(self):
@@ -158,28 +199,57 @@ class TestTheBars:
 
 
 class TestWhatItSays:
-    def test_the_basis_notes_are_the_start_of_the_notes(self):
+    def test_the_notes_of_a_file_are_the_basis_the_method_and_the_limits(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
         assert notes(stats) == [*basis_notes(stats), *METHOD, *LIMITATIONS]
 
-    def test_the_basis_says_where_the_time_comes_from_and_what_it_is_measured_against(self):
+    def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
+        assert len(ABOUT) == 2
+        assert "taken from the timing of each word in the transcript" in ABOUT[0]
+        assert "Editing the text changes the word counts, but not the speaking time" in ABOUT[0]
+        assert "the time counts for both" in ABOUT[0]
+        assert "estimates" in ABOUT[1] and "carry over" in ABOUT[1]
+        assert "not anyone's behaviour" in ABOUT[1]
+
+    def test_the_dialog_uses_no_word_of_the_code(self):
+        said = " ".join(ABOUT).lower()
+
+        for word in ("diaris", "timings", "speaker labels", "recording", "basis", "segment", "measured from"):
+            assert word not in said, word
+
+    def test_a_note_is_added_only_where_this_transcript_is_not_the_usual(self):
+        # No word timings here, so the speaking time is from the paragraphs.
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
-        lines = basis_notes(stats)
+        assert len(basis_notes(stats)) == 1
+        assert basis_notes(stats)[0].startswith("This transcript has no timing for single words")
+        assert "where each paragraph starts and ends, pauses inside it included" in basis_notes(stats)[0]
+        assert "media has no timing" not in basis_notes(stats)[0]
 
-        assert lines[0] == BASIS_TEXT[stats.basis]
-        assert lines[-1].endswith(LENGTH_TEXT[stats.length_basis] + ".")
+    def test_some_paragraphs_with_and_some_without_word_timing_say_so_of_those(self):
+        from utils.speaker_stats import BASIS_MIXED, BASIS_TEXT
 
-    def test_paragraphs_with_no_timing_are_counted_in_the_basis(self):
+        assert BASIS_TEXT[BASIS_MIXED].startswith("For some paragraphs the transcript has no timing for single words.")
+        assert "Their speaking time is taken from where the paragraph starts and ends." in BASIS_TEXT[BASIS_MIXED]
+
+    def test_paragraphs_with_no_timing_are_said_to_be_left_out(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), Paragraph("B", "y", None, None), media=20.0)
 
-        assert any("1 paragraph had no timing" in line for line in basis_notes(stats))
+        assert "1 paragraph has no start or end time, so it is left out of all time figures." in basis_notes(stats)
 
-    def test_the_limits_say_these_are_estimates_and_not_an_assessment_of_anyone(self):
+    def test_the_files_say_these_are_estimates_and_not_a_judgement_of_anyone(self):
         text = " ".join(LIMITATIONS)
 
-        assert "estimates" in text and "not an assessment" in text
+        assert "estimates" in text and "carry over" in text
+        assert "They describe the transcript, not anyone's behaviour." in LIMITATIONS
+        assert "Word counts also depend on whether the transcript is verbatim" in text
+        assert "diaris" not in text.lower() and "audio" not in text
+
+    def test_nothing_to_measure_is_said_in_plain_words(self):
+        from utils.speaker_stats_view import NOTHING_MEASURABLE
+
+        assert NOTHING_MEASURABLE == "The transcript has no times, so speaking time cannot be worked out."
 
 
 class TestOnThePage:
@@ -225,8 +295,53 @@ class TestOnThePage:
 
     def test_the_bars_are_a_picture_and_the_table_is_the_content(self):
         assert "aria-hidden=\"true\"" in VIEW
-        assert VIEW.index("share_bars(bar_items(stats))") < VIEW.index("shown_table(")
-        assert '"Figures per speaker, most speaking time first"' in VIEW
+        assert VIEW.index("share_bars(bar_items(stats))") < VIEW.index("table_region(")
+        assert TABLE_CAPTION == "Figures per speaker, most speaking time first"
+
+    def test_the_table_is_in_a_region_that_scrolls_and_can_be_reached(self):
+        # shown_table() left the region out (1.4.10): a table wider than the card pushed the dialog.
+        assert "table_region(" in VIEW and "shown_table" not in VIEW
+        markup = table_region(TABLE_CAPTION, TABLE_HEADERS, [["A"] + ["1"] * 9], numeric=range(1, 10))
+
+        assert markup.startswith('<div class="chart-scroll" role="region" tabindex="0" ')
+        assert f'aria-label="{TABLE_CAPTION}"' in markup
+        assert markup.count("<div") == markup.count("</div>")
+        assert markup.endswith("</div>")
+
+    def test_headers_may_break_between_words_but_a_row_and_its_figures_do_not(self):
+        rule = STYLES[STYLES.index(".speaker-stats-body .chart-scroll thead th {") :][:200]
+
+        assert "white-space: normal;" in rule
+        # The region's own rule keeps the rest on a line (chart_tables.CHART_STYLES).
+        assert ".chart-scroll td" in CHART_STYLES and "white-space: nowrap;" in CHART_STYLES
+
+    def test_the_sections_are_a_heading_and_what_it_is_about_close_together(self):
+        assert "def section()" in VIEW
+        assert VIEW.count("with section():") == 3
+        assert ".speaker-stats-section {\n        gap: 0.5rem;" in STYLES
+        assert ".speaker-stats-body {\n        gap: 2rem;" in STYLES
+
+    def test_the_cards_are_two_across_where_there_is_room(self):
+        assert ".speaker-stats-body .stats-tiles {\n        grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));" in STYLES
+
+    def test_a_third_card_never_fits_in_a_row_so_the_four_are_never_three_and_one(self):
+        # The dialog is at most 60rem across, less the card's 1rem padding on
+        # each side; three columns of 20rem and two gaps of 0.75rem need more.
+        assert 3 * 20 + 2 * 0.75 > 60 - 2
+
+    def test_reading_text_keeps_to_a_line_a_reader_can_follow_and_the_sentence_does_not_orphan_a_word(self):
+        note = STYLES[STYLES.index(".speaker-stats-note {") :][:200]
+        sentence = STYLES[STYLES.index(".speaker-stats-sentence {") :][:200]
+
+        assert "max-width: 68ch;" in note
+        assert "text-wrap: balance;" in STYLES[STYLES.index(".speaker-stats-heading {") :][:250]
+        assert "text-wrap: pretty;" in sentence
+        assert "max-width" not in sentence
+
+    def test_how_the_figures_are_worked_out_is_not_in_the_dialog(self):
+        assert "METHOD" not in VIEW and "<details" not in VIEW
+        assert ABOUT_HEADING == "About these figures"
+        assert SHARE_HEADING == "Each speaker's share of the speaking time"
 
     def test_the_dialog_is_wider_than_the_information_box(self):
         assert "max-width: min(60rem, 96vw) !important;" in STYLES
@@ -247,10 +362,14 @@ class TestOnThePage:
         assert "exc_info" not in VIEW and "logger.exception" not in VIEW
 
     def test_nothing_a_reader_types_goes_into_the_page_unescaped(self):
-        # Every ui.html here is the output of share_bars()/shown_table(),
-        # which escape, or fixed text escaped in place.
-        for call in re.findall(r"ui\.html\(\n?\s*([^\n]+)", VIEW):
-            assert "share_bars(" in call or "shown_table(" in call or call.startswith(("'<details", '"<details')), call
+        # Every ui.html here is the output of share_bars() or table_region(),
+        # which escape, around fixed markup.
+        calls = re.findall(r"ui\.html\(\n?\s*([^\n]+)", VIEW)
+
+        assert len(calls) == 2
+        for call in calls:
+            assert "share_bars(" in call or "chart-data chart-table" in call, call
+        assert "table_region(" in VIEW
         assert "v-html" not in VIEW
 
     def test_no_request_is_made(self):
