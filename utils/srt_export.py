@@ -41,7 +41,16 @@ from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
-from utils.speaker_stats import editor_statistics, statistics_csv, statistics_text
+from utils.speaker_stats import (
+    ABOUT_HEADING,
+    TABLE_HEADERS,
+    editor_statistics,
+    notes,
+    statistics_csv,
+    statistics_text,
+    table_rows,
+    totals_lines,
+)
 from utils.styles import default_styles
 
 # The languages a recording can be transcribed in, as the Windows language ids
@@ -413,23 +422,119 @@ def statistics_sidecar(editor, main_name: str, taken: set) -> tuple:
     )
 
 
-def rtf_statistics(text: str) -> str:
+# The statistics in an RTF document are tables, the same the dialog shows: a
+# row per speaker and one for the whole transcript, and the figures of the
+# transcript as a whole. Widths are in twips (1/20 point). A document that
+# names no paper size is read as 8.5 inches wide with margins of 1.25, which
+# leaves 8640 for the text, and the tables keep inside that.
+RTF_TABLE_TEXT = r"\fs16"
+RTF_TABLE_HEAD = r"\fs15"
+RTF_SPEAKER_TABLE = (1300,) + (811,) * 9
+RTF_TOTALS_TABLE = (3400, 900)
+
+
+def rtf_table_row(
+    cells: list,
+    widths: tuple,
+    header: bool = False,
+    bold: bool = False,
+    last: bool = False,
+) -> str:
     """
-    The statistics (utils/speaker_stats.statistics_text) as a section of an
-    RTF document: the title and the name of each block in bold, every line
-    escaped like the rest of the text, and the lot left out of the spelling
-    check -- it is English and names, in a document of any language.
+    One row of an RTF table. The first cell is left-aligned and the others
+    right-aligned, as figures are. A header row repeats on a new page and
+    has a line under it, the closing row a line over it; every row but the
+    last is kept on the page with the next, so a table is not torn apart.
     """
 
-    out = []
+    out = [r"\trowd\trgaph40\trleft0\trkeep"]
 
-    for line in text.split("\n"):
-        if line and not line.startswith(" "):
-            out.append(r"\b " + rtf_text(line) + r"\b0 ")
+    if header:
+        out.append(r"\trhdr")
+
+    position = 0
+
+    for width in widths:
+        position += width
+
+        if header:
+            border = r"\clbrdrb\brdrs\brdrw15"
+        elif bold:
+            border = r"\clbrdrt\brdrs\brdrw15"
         else:
-            out.append(rtf_text(line))
+            border = r"\clbrdrb\brdrs\brdrw5"
 
-        out.append(r"\line ")
+        out.append(rf"\clvertalb{border}\cellx{position}")
+
+    size = RTF_TABLE_HEAD if header else RTF_TABLE_TEXT
+    keep = "" if last else r"\keepn"
+
+    for number, text in enumerate(cells):
+        align = r"\ql" if number == 0 else r"\qr"
+        body = rtf_text(text)
+
+        if header or bold:
+            body = r"{\b " + body + "}"
+
+        out.append(rf"\pard\intbl{keep}{align}\sb30\sa30{size} {body}\cell ")
+
+    out.append(r"\row ")
+
+    return "".join(out)
+
+
+def rtf_statistics(stats) -> str:
+    """
+    The statistics (utils/speaker_stats) as a section of an RTF document: a
+    heading, the table of the speakers and the whole transcript with the
+    dialog's own cells (table_rows), the figures of the transcript as a
+    whole in a table of their own, and the notes. It is all English and
+    names, in a document of any language, so it is left out of the spelling
+    check and marked as English.
+    """
+
+    rows = table_rows(stats)
+    last = len(rows) - 1
+    out = [
+        rf"\pard\f0\fs20\lang{RTF_ENGLISH}\sb360\sa120\keepn "
+        + r"{\b Speaker statistics}\par "
+    ]
+
+    out.append(rtf_table_row(list(TABLE_HEADERS), RTF_SPEAKER_TABLE, header=True))
+
+    for number, cells in enumerate(rows):
+        out.append(
+            rtf_table_row(
+                cells,
+                RTF_SPEAKER_TABLE,
+                bold=number == last,
+                last=number == last,
+            )
+        )
+
+    # A table must be followed by a paragraph, or the next one joins it.
+    out.append(r"\pard\fs12\sb0\sa0\par ")
+
+    lines = totals_lines(stats)
+
+    for number, (name, value) in enumerate(lines):
+        out.append(
+            rtf_table_row(
+                [name, value], RTF_TOTALS_TABLE, last=number == len(lines) - 1
+            )
+        )
+
+    out.append(r"\pard\fs12\sb0\sa0\par ")
+    out.append(
+        r"\pard\f0\fs20\sb240\sa60\keepn {\b "
+        + rtf_text(ABOUT_HEADING)
+        + r"}\par "
+    )
+
+    for line_of_text in notes(stats):
+        out.append(
+            r"\pard\f0\fs18\li284\sa60 " + rtf_text(line_of_text) + r"\par "
+        )
 
     return r"{\noproof " + "".join(out) + "}"
 
@@ -846,7 +951,7 @@ class ExportMixin:
         rtf_content += "".join(parts)
 
         if statistics:
-            rtf_content += rtf_statistics(statistics_text(editor_statistics(self)))
+            rtf_content += rtf_statistics(editor_statistics(self))
 
         rtf_content += "}"
 

@@ -30,12 +30,22 @@ import re
 import pytest
 
 from utils.caption import SRTCaption
-from utils.speaker_stats import editor_statistics, statistics_text
+from utils.speaker_stats import (
+    ABOUT_HEADING,
+    TABLE_HEADERS,
+    editor_statistics,
+    notes,
+    statistics_text,
+    table_rows,
+    totals_lines,
+)
 from utils.srt import SRTEditor
 from utils.srt_export import (
     STATISTICS_BESIDE,
     STATISTICS_EMBEDDED,
     STATISTICS_FORMATS,
+    RTF_SPEAKER_TABLE,
+    RTF_TOTALS_TABLE,
     STATISTICS_SUFFIX,
     rtf_statistics,
     rtf_text,
@@ -166,7 +176,8 @@ class TestRtf:
 
         assert out.endswith("}")
         assert out.index("Hello") < out.index("Speaker statistics")
-        assert r"{\noproof \b Speaker statistics\b0 \line" in out
+        assert r"{\noproof \pard" in out
+        assert r"{\b Speaker statistics}\par" in out
 
     def test_the_text_before_it_is_what_it_was(self):
         editor = make_editor()
@@ -212,29 +223,107 @@ class TestRtf:
         assert "Speaker statistics" not in rtf(editor, statistics=True)
 
     def test_the_section_is_left_out_of_the_spelling_check(self):
-        out = rtf_statistics("Speaker statistics\n\nA\n  Turns: 1")
+        out = rtf_statistics(editor_statistics(make_editor()))
 
         assert out.startswith(r"{\noproof ") and out.endswith("}")
 
-    def test_title_and_blocks_are_bold_and_figures_are_not(self):
-        out = rtf_statistics("Speaker statistics\n\nA\n  Turns: 1")
+    def test_it_is_marked_as_english(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
 
-        assert r"\b Speaker statistics\b0 " in out
-        assert r"\b A\b0 " in out
-        assert r"\b   Turns" not in out and r"\b Turns" not in out
+        assert r"\lang2057" in out
 
-    def test_it_reads_the_same_as_the_text(self):
-        editor = make_editor()
+    def test_the_title_is_bold_and_the_figures_are_tables(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
 
-        text = statistics_text(editor_statistics(editor))
-        out = rtf_statistics(text)
+        assert r"{\b Speaker statistics}\par" in out
+        assert r"\trowd" in out and r"\intbl" in out
+        assert r"\line" not in out
 
-        for line in text.split("\n"):
-            if line.strip():
-                # Every line is in the section as RTF writes it (a name or
-                # the title in bold), whatever it holds: a no-break space
-                # as an escape, not as the character.
-                assert rtf_text(line) in out, line
+    def test_the_table_has_the_dialogs_headers_and_cells(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        for header in TABLE_HEADERS:
+            assert r"{\b " + rtf_text(header) + "}" in out, header
+
+        for cells in table_rows(stats):
+            for cell in cells:
+                assert rtf_text(cell) in out, cell
+
+    def test_the_figures_of_the_whole_transcript_are_a_table_too(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        for name, value in totals_lines(stats):
+            assert rtf_text(name) + r"\cell" in out, name
+            assert rtf_text(value) + r"\cell" in out, value
+
+    def test_the_notes_are_there(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        assert r"{\b " + rtf_text(ABOUT_HEADING) + "}" in out
+
+        for line in notes(stats):
+            assert rtf_text(line) in out, line
+
+    def test_a_row_for_each_line_of_the_tables(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        # The header, a row per speaker and the whole transcript, and a row
+        # for each figure of the whole.
+        assert out.count(r"\row ") == 1 + len(table_rows(stats)) + len(totals_lines(stats))
+        assert out.count(r"\trhdr") == 1
+
+    def test_the_header_repeats_and_is_the_only_one(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
+
+        assert out.index(r"\trhdr") < out.index("Speaker}")
+
+    def test_the_whole_transcript_is_the_bold_row(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+        rows = out.split(r"\row ")[:-1]
+        speakers = len(table_rows(stats)) - 1
+
+        # rows[0] is the header; then a row per speaker, then the whole.
+        for cell in table_rows(stats)[-1]:
+            assert r"{\b " + rtf_text(cell) + "}" in rows[speakers + 1], cell
+
+        for row in rows[1 : speakers + 1]:
+            assert r"{\b " not in row.split(r"\cellx8599")[-1]
+
+    def test_a_table_is_kept_in_one_piece_but_its_last_row(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
+        rows = out.split(r"\row ")[:-1]
+
+        # Each table's rows but the last keep with the next row.
+        assert r"\keepn" in rows[0]
+        assert r"\keepn" not in rows[len(table_rows(editor_statistics(make_editor())))]
+
+    def test_a_paragraph_stands_between_the_tables_and_after_them(self):
+        stats = editor_statistics(make_editor())
+        out = rtf_statistics(stats)
+
+        assert out.count(r"\row \pard\fs12\sb0\sa0\par ") == 2
+
+    def test_the_tables_keep_inside_the_text(self):
+        # A document that names no paper size is 8.5 inches wide with margins
+        # of 1.25: 8640 twips of text.
+        assert sum(RTF_SPEAKER_TABLE) <= 8640
+        assert sum(RTF_TOTALS_TABLE) <= 8640
+        assert len(RTF_SPEAKER_TABLE) == len(TABLE_HEADERS)
+
+        out = rtf_statistics(editor_statistics(make_editor()))
+
+        assert max(int(n) for n in re.findall(r"\\cellx(\d+)", out)) <= 8640
+
+    def test_a_row_has_a_cell_for_each_column(self):
+        out = rtf_statistics(editor_statistics(make_editor()))
+
+        for row in out.split(r"\row ")[:-1]:
+            assert row.count(r"\cell ") == row.count(r"\cellx")
 
 
 class TestWhatIsSaved:
