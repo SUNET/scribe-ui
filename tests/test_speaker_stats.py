@@ -29,6 +29,7 @@ import pytest
 from utils.caption import SRTCaption
 from utils.speaker_stats import (
     LIMITATIONS,
+    METHOD,
     NO_SPEAKER_LABEL,
     SPEECH_GAP,
     TABLE_HEADERS,
@@ -822,3 +823,13 @@ class TestAFormulaIsNotAFormula:
 
         assert sorted(names) == ["'=1+1", "'@x"]
         assert not any(cell.startswith(("=", "+", "-", "@")) for r in rows for cell in r[:1] if r)
+
+
+class TestTheMethodReadsWell:
+    def test_there_is_no_comma_before_an_and_with_the_same_subject(self):
+        # Word's grammar check marks it ("in it, and is also given").
+        method = " ".join(METHOD)
+
+        assert "in it and is also given" in method
+        assert "in it, and" not in method
+

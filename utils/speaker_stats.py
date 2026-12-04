@@ -126,7 +126,7 @@ METHOD = (
     "Speaking time is the time in which the speaker's words are timed, words "
     "0.3\u00a0s or less apart counted as one stretch. Where a paragraph has "
     "no timed words, its own start and end are used.",
-    "Overlapping speech counts in full for every speaker in it, and is also "
+    "Overlapping speech counts in full for every speaker in it and is also "
     "given as a total of its own. Shares of speaking time are shares of the "
     "sum of the speakers' times.",
     "Time without transcribed speech is the length of the media less the "
