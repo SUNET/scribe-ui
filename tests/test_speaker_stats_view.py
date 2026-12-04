@@ -288,10 +288,15 @@ class TestOnThePage:
         assert "self.dialog.on_value_change(self.focus_close_on_open)" in VIEW
 
     def test_close_stays_in_view(self):
-        rule = STYLES[STYLES.index(".speaker-stats-footer {") :][:200]
+        rule = STYLES[STYLES.index(".speaker-stats-footer {") :][:600]
+        rule = rule[: rule.index("}")]
 
         assert "position: sticky;" in rule and "bottom: 0;" in rule
-        assert "background: var(--color-bg-surface);" in rule
+        # The card's own colour: opaque for what scrolls under it, and the same
+        # in both themes (a token for the page's surface was a darker band in
+        # the dark theme, where the card is the alternate surface).
+        assert "background: inherit;" in rule
+        assert "var(--color-bg-surface)" not in rule
 
     def test_the_bars_are_a_picture_and_the_table_is_the_content(self):
         assert "aria-hidden=\"true\"" in VIEW

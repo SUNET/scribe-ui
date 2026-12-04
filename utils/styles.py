@@ -1780,7 +1780,11 @@ theme_styles = """
         position: sticky;
         bottom: 0;
         padding-top: 0.5rem;
-        background: var(--color-bg-surface);
+        /* The card's own colour, not a token: in the dark theme the card is
+           the alternate surface and a token for the page's surface drew a
+           darker band behind Close. It must be opaque, for what scrolls
+           under it. */
+        background: inherit;
     }
 
     /* The summary as cards, as the files are on /home on a phone (the
