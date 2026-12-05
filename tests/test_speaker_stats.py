@@ -28,7 +28,7 @@ import pytest
 
 from utils.caption import SRTCaption
 from utils.speaker_stats import (
-    about,
+    about_file,
     NO_SPEAKER_LABEL,
     SPEECH_GAP,
     TABLE_HEADERS,
@@ -624,12 +624,12 @@ class TestWriting:
     def test_the_notes_say_what_the_figures_are(self):
         said = " ".join(notes(self.stats()))
 
-        for sentence in about():
+        for sentence in about_file():
             assert sentence in said
 
         assert "not silence" not in said
         assert "estimates" in said
-        assert "not from the media itself and not from what happened" in said
+        assert "not from the media itself" in said
 
     def test_the_notes_say_what_was_not_timed(self):
         stats = speaker_statistics([Paragraph("A", "x y", 3.0, 3.0)])

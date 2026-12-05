@@ -26,7 +26,7 @@ figures: the page only draws them.
 
 The figures are estimates *derived from the transcription and its speaker
 diarisation*, not measurements of the audio, and are said to be so wherever
-they are shown (about()). They describe; they do not assess anyone.
+they are shown (about_dialog(), about_file()). They describe; they do not assess anyone.
 
 How it is worked out
 --------------------
@@ -88,7 +88,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from utils.settings import short_service_name
+from utils.settings import get_settings
 
 # Words this close together, or closer, are one stretch of speech. The same figure
 # as the strip under the video (SRTEditor.speech_runs), so the two agree.
@@ -98,35 +98,64 @@ NO_SPEAKER_LABEL = "No speaker"
 
 NBSP = " "
 
-# The text under "Notes", the same in the dialog and in every
-# file: what a reader needs to read the figures, in the site's words. What
-# differs from one transcript to the next is in basis_notes().
-# The heading of both: the dialog's section and the files'.
+# What a reader needs to read the figures, in the site's words, under the
+# heading "Notes" -- in two texts, since the dialog and a file are read in
+# different places. What differs from one transcript to the next is in
+# basis_notes().
 ABOUT_HEADING = "Notes"
 
-def about(today: Optional[date] = None) -> Tuple[str, str]:
+
+def service_name() -> str:
     """
-    The two paragraphs under "Notes", the same in the dialog and in every
-    file. They name the service where the text was edited, so that a reader
-    of an exported file does not take "edited" to mean the file, and say that
-    the figures were calculated automatically by it, and when: a file is read
-    long after it was made. `today` is for the tests.
+    The service's full name, which is what a file says: it is read where
+    the short form means nothing.
     """
 
-    name = short_service_name()
+    return get_settings().SERVICE_NAME
+
+
+def about_dialog() -> Tuple[str, str]:
+    """
+    The two paragraphs of the dialog. Whoever reads them has just pressed the
+    button, so it needs no name and no date, and "editing the text" is the
+    editor beside it.
+    """
+
+    return (
+        "Word counts are of the text as it is now, including any edits you "
+        "have made. Speaking time follows the timing in the transcript, not "
+        "the words, so editing the text does not change it. Shares are "
+        "shares of the sum of all speakers' speaking time.",
+        "These figures are calculated automatically from the transcript each "
+        "time you open this window. They are estimates, not taken from the "
+        "media itself, and mistakes in the transcript, such as a paragraph "
+        "with the wrong speaker, carry over into them. They describe the "
+        "transcript, not anyone's behaviour.",
+    )
+
+
+def about_file(today: Optional[date] = None) -> Tuple[str, str]:
+    """
+    The two paragraphs of an exported file. A file is read where the dialog
+    is not and long after it was made, so it names the service that made the
+    figures and the day, says that the word counts are of the text as it was
+    then, and never speaks of "editing the text" (the reader of a file could
+    take it to mean the file). `today` is for the tests.
+    """
+
+    name = service_name()
     day = (today or date.today()).isoformat()
 
     return (
-        f"Word counts are of the text as edited in {name} when these "
-        "figures were made, so they can differ from the original "
-        "transcript. Speaking time follows the timing in the transcript, "
+        f"Word counts are of the text as edited in {name} at the time of "
+        "the export. Speaking time follows the timing in the transcript, "
         "not the words. Shares are shares of the sum of all speakers' "
         "speaking time.",
         f"These figures were calculated automatically by {name} on {day}. "
         "They are estimates worked out from the transcript, not from the "
-        "media itself and not from what happened. Mistakes in the "
-        "transcript, such as a paragraph with the wrong speaker, carry over "
-        "into them. They describe the transcript, not anyone's behaviour.",
+        "media itself. Mistakes in the transcript, such as a paragraph with "
+        "the wrong speaker, carry over into them. They describe the "
+        "transcript, not anyone's behaviour.",
     )
 
 
@@ -724,7 +753,7 @@ def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
 def basis_notes(stats: Statistics) -> List[str]:
     """
     What a reader of this transcript's figures needs to be told beyond the
-    usual (about()): speaking time taken from the paragraphs where words have
+    usual (about_dialog(), about_file()): speaking time taken from the paragraphs where words have
     no timing, paragraphs with no timing at all, and a length that is the
     transcript's and not the media's. None for a transcript with word timings
     and a known media length.
@@ -750,10 +779,10 @@ def notes(stats: Statistics) -> List[str]:
     """
     What a reader needs to know to read the figures: the basis they rest on
     and what is left out where this transcript is not the usual (basis_notes()),
-    then about(), which is also what the dialog says.
+    then about_file(): the dialog has its own text.
     """
 
-    return [*basis_notes(stats), *about()]
+    return [*basis_notes(stats), *about_file()]
 
 
 def summary_sentence(stats: Statistics) -> str:

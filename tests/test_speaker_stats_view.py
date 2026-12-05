@@ -24,12 +24,14 @@ source, as the page's other tests do.
 
 import pathlib
 import re
+from datetime import date
 
 from utils.bar_chart import share_bars
 from utils.chart_tables import CHART_STYLES, table_region
-from utils.settings import short_service_name
+from utils.settings import get_settings
 from utils.speaker_stats import (
-    about,
+    about_dialog,
+    about_file,
     ABOUT_HEADING,
     TABLE_HEADERS,
     basis_notes,
@@ -198,52 +200,67 @@ class TestTheBars:
 
 
 class TestWhatItSays:
-    def test_the_notes_of_a_file_are_the_basis_and_what_the_dialog_says(self):
+    def test_the_notes_of_a_file_are_the_basis_and_the_files_own_text(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
-        assert notes(stats) == [*basis_notes(stats), *about()]
+        assert notes(stats) == [*basis_notes(stats), *about_file()]
 
     def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
-        assert len(about()) == 2
-        assert f"Word counts are of the text as edited in {short_service_name()} when these figures were made" in about()[0]
-        assert "can differ from the original transcript" in about()[0]
-        assert "Speaking time follows the timing in the transcript, not the words" in about()[0]
-        assert "Shares are shares of the sum of all speakers' speaking time" in about()[0]
-        assert "overlap" not in " ".join(about()).lower() and "same time" not in " ".join(about())
-        assert "estimates worked out from the transcript" in about()[1] and "carry over" in about()[1]
-        assert f"calculated automatically by {short_service_name()} on " in about()[1]
-        assert "not from the media itself and not from what happened" in about()[1]
-        assert "not anyone's behaviour" in about()[1]
+        first, second = about_dialog()
+
+        assert "Word counts are of the text as it is now, including any edits you have made" in first
+        assert "Speaking time follows the timing in the transcript, not the words" in first
+        assert "so editing the text does not change it" in first
+        assert "Shares are shares of the sum of all speakers' speaking time" in first
+        assert "calculated automatically from the transcript each time you open this window" in second
+        assert "They are estimates, not taken from the media itself" in second and "carry over" in second
+        assert "not anyone's behaviour" in second
+
+    def test_the_dialog_names_neither_the_service_nor_a_day(self):
+        said = " ".join(about_dialog())
+
+        assert get_settings().SERVICE_NAME not in said
+        assert not re.search(r"\d{4}-\d{2}-\d{2}", said)
+
+    def test_a_file_says_by_whom_and_when_and_never_speaks_of_editing_the_text(self):
+        first, second = about_file(date(2026, 12, 5))
+
+        assert f"as edited in {get_settings().SERVICE_NAME} at the time of the export" in first
+        assert "Speaking time follows the timing in the transcript, not the words" in first
+        assert "Shares are shares of the sum of all speakers' speaking time" in first
+        assert f"calculated automatically by {get_settings().SERVICE_NAME} on 2026-12-05." in second
+        assert "estimates worked out from the transcript, not from the media itself" in second
+        assert "not anyone's behaviour" in second
+        # A reader of a file could take "editing the text" to mean the file.
+        assert "editing the text" not in " ".join(about_file()).lower()
+        assert "differ from the original" not in first
+
+    def test_a_file_names_the_service_in_full_and_the_day_it_was_made(self, monkeypatch):
+        from utils import speaker_stats
+
+        monkeypatch.setattr(speaker_stats, "service_name", lambda: "Någon Tjänst")
+
+        assert "edited in Någon Tjänst at the time" in speaker_stats.about_file()[0]
+        assert f"by Någon Tjänst on {date.today().isoformat()}." in speaker_stats.about_file()[1]
+
+    def test_the_full_name_is_the_one_in_the_settings_not_the_short_form(self):
+        from utils.speaker_stats import service_name
+
+        assert service_name() == get_settings().SERVICE_NAME
+
+    def test_no_text_says_it_is_what_happened(self):
+        # "Not from what happened" read oddly beside the rest and is gone.
+        for text in (*about_dialog(), *about_file()):
+            assert "what happened" not in text
 
     def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
         # "No timing for single words" is followed by this paragraph.
-        assert "each word" not in about()[0]
+        assert "each word" not in about_dialog()[0] and "each word" not in about_file()[0]
 
-    def test_editing_is_said_to_be_in_the_service_and_not_in_a_file(self):
-        # A file's reader must not take "edited" to mean the file.
-        first = about()[0]
+    def test_the_texts_use_no_word_of_the_code(self):
+        said = " ".join([*about_dialog(), *about_file()]).lower()
 
-        assert f"edited in {short_service_name()}" in first
-        assert "edit" not in about()[1].lower()
-
-    def test_the_notes_say_by_whom_and_when_the_figures_were_calculated(self):
-        from datetime import date
-
-        assert "These figures were calculated automatically by " in about(date(2026, 12, 5))[1]
-        assert f" on 2026-12-05. They are estimates" in about(date(2026, 12, 5))[1]
-        assert f" on {date.today().isoformat()}. " in about()[1]
-
-    def test_the_service_is_named_the_way_the_site_names_itself_in_running_text(self, monkeypatch):
-        from utils import speaker_stats
-
-        monkeypatch.setattr(speaker_stats, "short_service_name", lambda: "Någon Tjänst")
-
-        assert "edited in Någon Tjänst when" in speaker_stats.about()[0]
-
-    def test_the_dialog_uses_no_word_of_the_code(self):
-        said = " ".join(about()).lower()
-
-        for word in ("diaris", "timings", "speaker labels", "recording", "basis", "segment", "measured from"):
+        for word in ("diaris", "timings", "speaker labels", "recording", "basis", "segment", "measured from", "overlap"):
             assert word not in said, word
 
     def test_a_note_is_added_only_where_this_transcript_is_not_the_usual(self):
