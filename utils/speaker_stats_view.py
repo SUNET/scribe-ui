@@ -179,13 +179,15 @@ def draw(stats: Statistics) -> None:
     with section():
         heading(ABOUT_HEADING)
 
-        ui.label(about_dialog()[0]).classes("speaker-stats-note")
+        what_they_are, how_to_read = about_dialog()
+
+        ui.label(what_they_are).classes("speaker-stats-note")
 
         # Where this transcript is not as the paragraph above assumes.
         for line in basis_notes(stats):
             ui.label(line).classes("speaker-stats-note")
 
-        ui.label(about_dialog()[1]).classes("speaker-stats-note")
+        ui.label(how_to_read).classes("speaker-stats-note")
 
 
 class SpeakerStatisticsDialog:

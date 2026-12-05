@@ -122,14 +122,14 @@ def about_dialog() -> Tuple[str, str]:
     """
 
     return (
-        "Word counts are of the text as it is now, including any edits you "
-        "have made. Editing the text does not change the speaking time. "
-        "Shares are shares of the sum of all speakers' speaking time.",
         "These figures are calculated automatically from the transcript each "
         "time you open this window. They are estimates, not taken from the "
         "media itself, and mistakes in the transcript, such as a paragraph "
         "with the wrong speaker, carry over into them. They describe the "
         "transcript, not anyone's behaviour.",
+        "Word counts are of the text as it is now, including any edits you "
+        "have made. Editing the text does not change the speaking time. "
+        "Shares are shares of the sum of all speakers' speaking time.",
     )
 
 
@@ -146,14 +146,14 @@ def about_file(today: Optional[date] = None) -> Tuple[str, str]:
     day = (today or date.today()).isoformat()
 
     return (
-        f"Word counts are of the text as edited in {name} at the time of "
-        "the export. Shares are shares of the sum of all speakers' "
-        "speaking time.",
         f"These figures were calculated automatically by {name} on {day}. "
         "They are estimates worked out from the transcript, not from the "
         "media itself. Mistakes in the transcript, such as a paragraph with "
         "the wrong speaker, carry over into them. They describe the "
         "transcript, not anyone's behaviour.",
+        f"Word counts are of the text as edited in {name} at the time of "
+        "the export. Shares are shares of the sum of all speakers' "
+        "speaking time.",
     )
 
 
@@ -775,12 +775,15 @@ def basis_notes(stats: Statistics) -> List[str]:
 
 def notes(stats: Statistics) -> List[str]:
     """
-    What a reader needs to know to read the figures: the basis they rest on
-    and what is left out where this transcript is not the usual (basis_notes()),
-    then about_file(): the dialog has its own text.
+    What a reader of a file needs to know to read the figures: what they are
+    (about_file()), where this transcript is not the usual, the basis they
+    rest on and what is left out (basis_notes()), then how to read the word
+    counts and shares. The dialog has its own text.
     """
 
-    return [*basis_notes(stats), *about_file()]
+    first, second = about_file()
+
+    return [first, *basis_notes(stats), second]
 
 
 def summary_sentence(stats: Statistics) -> str:

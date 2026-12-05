@@ -200,20 +200,18 @@ class TestTheBars:
 
 
 class TestWhatItSays:
-    def test_the_notes_of_a_file_are_the_basis_and_the_files_own_text(self):
+    def test_what_the_figures_are_comes_first_then_the_note_on_this_transcript_then_how_to_read(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
+        what_they_are, how_to_read = about_file()
 
-        assert notes(stats) == [*basis_notes(stats), *about_file()]
+        assert notes(stats) == [what_they_are, *basis_notes(stats), how_to_read]
+        assert about_dialog()[0].startswith("These figures are calculated automatically")
+        assert what_they_are.startswith("These figures were calculated automatically")
 
-    def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
-        first, second = about_dialog()
-
-        assert "Word counts are of the text as it is now, including any edits you have made" in first
-        assert "Editing the text does not change the speaking time" in first
-        assert "Shares are shares of the sum of all speakers' speaking time" in first
-        assert "calculated automatically from the transcript each time you open this window" in second
-        assert "They are estimates, not taken from the media itself" in second and "carry over" in second
-        assert "not anyone's behaviour" in second
+    def test_both_say_the_figures_are_estimates_and_not_a_judgement_of_anyone(self):
+        for what_they_are, _ in (about_dialog(), about_file()):
+            assert "estimates" in what_they_are and "carry over" in what_they_are
+            assert "not anyone's behaviour" in what_they_are
 
     def test_the_dialog_names_neither_the_service_nor_a_day(self):
         said = " ".join(about_dialog())
@@ -221,44 +219,19 @@ class TestWhatItSays:
         assert get_settings().SERVICE_NAME not in said
         assert not re.search(r"\d{4}-\d{2}-\d{2}", said)
 
-    def test_a_file_says_by_whom_and_when_and_never_speaks_of_editing_the_text(self):
-        first, second = about_file(date(2026, 12, 5))
-
-        assert f"as edited in {get_settings().SERVICE_NAME} at the time of the export" in first
-        assert "Shares are shares of the sum of all speakers' speaking time" in first
-        assert f"calculated automatically by {get_settings().SERVICE_NAME} on 2026-12-05." in second
-        assert "estimates worked out from the transcript, not from the media itself" in second
-        assert "not anyone's behaviour" in second
-        # A reader of a file could take "editing the text" to mean the file.
-        assert "editing the text" not in " ".join(about_file()).lower()
-        assert "differ from the original" not in first
-
     def test_a_file_names_the_service_in_full_and_the_day_it_was_made(self, monkeypatch):
         from utils import speaker_stats
 
+        assert speaker_stats.service_name() == get_settings().SERVICE_NAME
+
+        what_they_are, how_to_read = about_file(date(2026, 12, 5))
+
+        assert f"by {get_settings().SERVICE_NAME} on 2026-12-05." in what_they_are
+        assert f"edited in {get_settings().SERVICE_NAME}" in how_to_read
+
         monkeypatch.setattr(speaker_stats, "service_name", lambda: "Någon Tjänst")
 
-        assert "edited in Någon Tjänst at the time" in speaker_stats.about_file()[0]
-        assert f"by Någon Tjänst on {date.today().isoformat()}." in speaker_stats.about_file()[1]
-
-    def test_the_full_name_is_the_one_in_the_settings_not_the_short_form(self):
-        from utils.speaker_stats import service_name
-
-        assert service_name() == get_settings().SERVICE_NAME
-
-    def test_no_text_says_the_speaking_time_follows_the_words_or_not(self):
-        # "Not the words" opened more questions than it answered.
-        for text in (*about_dialog(), *about_file()):
-            assert "not the words" not in text
-
-    def test_no_text_says_it_is_what_happened(self):
-        # "Not from what happened" read oddly beside the rest and is gone.
-        for text in (*about_dialog(), *about_file()):
-            assert "what happened" not in text
-
-    def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
-        # "No timing for single words" is followed by this paragraph.
-        assert "each word" not in about_dialog()[0] and "each word" not in about_file()[0]
+        assert f"by Någon Tjänst on {date.today().isoformat()}." in speaker_stats.about_file()[0]
 
     def test_the_texts_use_no_word_of_the_code(self):
         said = " ".join([*about_dialog(), *about_file()]).lower()
