@@ -211,6 +211,7 @@ class TestWhatItSays:
         assert "Shares are shares of the sum of all speakers' speaking time" in about()[0]
         assert "overlap" not in " ".join(about()).lower() and "same time" not in " ".join(about())
         assert "estimates worked out from the transcript" in about()[1] and "carry over" in about()[1]
+        assert f"calculated automatically by {short_service_name()} on " in about()[1]
         assert "not from the media itself and not from what happened" in about()[1]
         assert "not anyone's behaviour" in about()[1]
 
@@ -224,6 +225,13 @@ class TestWhatItSays:
 
         assert f"edited in {short_service_name()}" in first
         assert "edit" not in about()[1].lower()
+
+    def test_the_notes_say_by_whom_and_when_the_figures_were_calculated(self):
+        from datetime import date
+
+        assert "These figures were calculated automatically by " in about(date(2026, 12, 5))[1]
+        assert f" on 2026-12-05. They are estimates" in about(date(2026, 12, 5))[1]
+        assert f" on {date.today().isoformat()}. " in about()[1]
 
     def test_the_service_is_named_the_way_the_site_names_itself_in_running_text(self, monkeypatch):
         from utils import speaker_stats

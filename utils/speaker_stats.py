@@ -84,6 +84,7 @@ import csv
 import io
 import math
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -103,14 +104,17 @@ NBSP = " "
 # The heading of both: the dialog's section and the files'.
 ABOUT_HEADING = "Notes"
 
-def about() -> Tuple[str, str]:
+def about(today: Optional[date] = None) -> Tuple[str, str]:
     """
     The two paragraphs under "Notes", the same in the dialog and in every
     file. They name the service where the text was edited, so that a reader
-    of an exported file does not take "edited" to mean the file.
+    of an exported file does not take "edited" to mean the file, and say that
+    the figures were calculated automatically by it, and when: a file is read
+    long after it was made. `today` is for the tests.
     """
 
     name = short_service_name()
+    day = (today or date.today()).isoformat()
 
     return (
         f"Word counts are of the text as edited in {name} when these "
@@ -118,8 +122,9 @@ def about() -> Tuple[str, str]:
         "transcript. Speaking time follows the timing in the transcript, "
         "not the words. Shares are shares of the sum of all speakers' "
         "speaking time.",
-        "These figures are estimates worked out from the transcript, not "
-        "from the media itself and not from what happened. Mistakes in the "
+        f"These figures were calculated automatically by {name} on {day}. "
+        "They are estimates worked out from the transcript, not from the "
+        "media itself and not from what happened. Mistakes in the "
         "transcript, such as a paragraph with the wrong speaker, carry over "
         "into them. They describe the transcript, not anyone's behaviour.",
     )
