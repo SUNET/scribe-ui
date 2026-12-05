@@ -209,8 +209,7 @@ class TestWhatItSays:
         first, second = about_dialog()
 
         assert "Word counts are of the text as it is now, including any edits you have made" in first
-        assert "Speaking time follows the timing in the transcript, not the words" in first
-        assert "so editing the text does not change it" in first
+        assert "Editing the text does not change the speaking time" in first
         assert "Shares are shares of the sum of all speakers' speaking time" in first
         assert "calculated automatically from the transcript each time you open this window" in second
         assert "They are estimates, not taken from the media itself" in second and "carry over" in second
@@ -226,7 +225,6 @@ class TestWhatItSays:
         first, second = about_file(date(2026, 12, 5))
 
         assert f"as edited in {get_settings().SERVICE_NAME} at the time of the export" in first
-        assert "Speaking time follows the timing in the transcript, not the words" in first
         assert "Shares are shares of the sum of all speakers' speaking time" in first
         assert f"calculated automatically by {get_settings().SERVICE_NAME} on 2026-12-05." in second
         assert "estimates worked out from the transcript, not from the media itself" in second
@@ -247,6 +245,11 @@ class TestWhatItSays:
         from utils.speaker_stats import service_name
 
         assert service_name() == get_settings().SERVICE_NAME
+
+    def test_no_text_says_the_speaking_time_follows_the_words_or_not(self):
+        # "Not the words" opened more questions than it answered.
+        for text in (*about_dialog(), *about_file()):
+            assert "not the words" not in text
 
     def test_no_text_says_it_is_what_happened(self):
         # "Not from what happened" read oddly beside the rest and is gone.

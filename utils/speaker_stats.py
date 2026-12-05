@@ -123,9 +123,8 @@ def about_dialog() -> Tuple[str, str]:
 
     return (
         "Word counts are of the text as it is now, including any edits you "
-        "have made. Speaking time follows the timing in the transcript, not "
-        "the words, so editing the text does not change it. Shares are "
-        "shares of the sum of all speakers' speaking time.",
+        "have made. Editing the text does not change the speaking time. "
+        "Shares are shares of the sum of all speakers' speaking time.",
         "These figures are calculated automatically from the transcript each "
         "time you open this window. They are estimates, not taken from the "
         "media itself, and mistakes in the transcript, such as a paragraph "
@@ -148,8 +147,7 @@ def about_file(today: Optional[date] = None) -> Tuple[str, str]:
 
     return (
         f"Word counts are of the text as edited in {name} at the time of "
-        "the export. Speaking time follows the timing in the transcript, "
-        "not the words. Shares are shares of the sum of all speakers' "
+        "the export. Shares are shares of the sum of all speakers' "
         "speaking time.",
         f"These figures were calculated automatically by {name} on {day}. "
         "They are estimates worked out from the transcript, not from the "
