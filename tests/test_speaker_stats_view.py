@@ -204,8 +204,8 @@ class TestWhatItSays:
 
     def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
         assert len(ABOUT) == 2
-        assert "Speaking time follows the timing in the transcript" in ABOUT[0]
-        assert "editing the text changes the word counts, but not the speaking time" in ABOUT[0]
+        assert "Word counts are of the text as it was when these figures were made" in ABOUT[0]
+        assert "speaking time follows the timing in the transcript, not the words" in ABOUT[0]
         assert "Shares are shares of the sum of all speakers' speaking time" in ABOUT[0]
         assert "overlap" not in " ".join(ABOUT).lower() and "same time" not in " ".join(ABOUT)
         assert "estimates worked out from the transcript" in ABOUT[1] and "carry over" in ABOUT[1]
@@ -215,6 +215,10 @@ class TestWhatItSays:
     def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
         # "No timing for single words" is followed by this paragraph.
         assert "each word" not in ABOUT[0]
+
+    def test_the_notes_never_speak_of_editing_as_if_the_reader_of_a_file_could(self):
+        # A file's reader cannot edit the figures by editing the text.
+        assert "edit" not in " ".join(ABOUT).lower()
 
     def test_the_dialog_uses_no_word_of_the_code(self):
         said = " ".join(ABOUT).lower()

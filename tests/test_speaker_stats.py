@@ -491,8 +491,8 @@ class TestFollowsTheEditor:
         assert after.seconds == pytest.approx(before.seconds)
 
     def test_editing_the_text_changes_the_words_and_not_the_time_without_word_timings_too(self):
-        # "Editing the text changes the word counts, but not the speaking
-        # time" (the dialog says so) holds where the time is the paragraph's.
+        # The word counts follow the text and the speaking time the timing
+        # (the notes say so); that holds where the time is the paragraph's.
         editor = SRTEditor("id", "txt", "f")
         editor.data_format = "txt"
         editor.captions.append(SRTCaption(1, "00:00:00,000", "00:00:04,000", "a b c", speaker="A"))

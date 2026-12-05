@@ -102,8 +102,8 @@ NBSP = " "
 ABOUT_HEADING = "Notes"
 
 ABOUT = (
-    "Speaking time follows the timing in the transcript, so editing the text "
-    "changes the word counts, but not the speaking time. "
+    "Word counts are of the text as it was when these figures were made, and "
+    "speaking time follows the timing in the transcript, not the words. "
     "Shares are shares of the sum of all speakers' speaking time.",
     "These figures are estimates worked out from the transcript, not from "
     "the media itself and not from what happened. Mistakes in the "
