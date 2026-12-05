@@ -1267,6 +1267,18 @@ class ExportMixin:
                                         .classes("w-full")
                                         .props("outlined dense")
                                     )
+                                    # The two choices are of no use while
+                                    # the pauses are left out, so they are
+                                    # off until the box is ticked: changing
+                                    # them with it clear would change nothing.
+                                    pause_min.set_enabled(False)
+                                    pause_fmt.set_enabled(False)
+
+                                    def pause_choices_on(event) -> None:
+                                        pause_min.set_enabled(bool(event.value))
+                                        pause_fmt.set_enabled(bool(event.value))
+
+                                    pause_incl.on_value_change(pause_choices_on)
                                     ui.label(
                                         "Calculated from the transcription's "
                                         "timing, not measured in the audio. "

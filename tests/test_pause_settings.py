@@ -61,27 +61,32 @@ class TestTheSettingsGroup:
         assert "announce_pauses()" in group
         assert "focus_element" not in group and ".focus(" not in group
 
-    def test_the_notation_is_only_offered_while_pauses_are_on(self):
-        group = pause_group()
+    def test_the_menu_is_the_same_size_with_pauses_off_and_on(self):
+        group = " ".join(pause_group().split())
 
-        flat = " ".join(group.split())
-
-        # At the start, and again whenever the level changes.
-        assert "pause_notation.set_visibility(editor.show_pauses)" in flat
-        assert flat.count("pause_notation.set_visibility(") == 2
+        # The notation row is always there; it is switched off, not taken
+        # away, so the menu does not change size under the pointer. (Taking it
+        # away, and a note that came and went, is what made the menu narrower
+        # and its rows move.) At the start, and again whenever the level
+        # changes.
+        assert "set_visibility" not in group
+        assert group.count("pause_notation_toggle.set_enabled( editor.show_pauses )") == 2
 
     def test_it_says_where_the_figure_comes_from(self):
         assert "Calculated from the transcription's" in pause_group()
 
 
 class TestFineLevels:
-    def test_the_note_is_shown_only_at_the_levels_that_need_it(self):
+    def test_the_note_is_always_there_and_says_what_the_export_says(self):
         group = " ".join(pause_group().split())
+        export = " ".join(pathlib.Path("utils/srt_export.py").read_text().split())
 
-        assert "Short pauses are approximate" in group
-        assert "editor.pause_threshold < FINE_PAUSE_BELOW" in group
-        # At the start, and again whenever the level changes.
-        assert group.count("pause_fine.set_visibility(") == 2
+        # In the words of the export (the strings are split over lines in
+        # the source, so the end of the sentence is what is looked for).
+        assert group.count("Calculated from the transcription's") == 1
+        assert "Pauses under a second are approximate." in group
+        assert "Pauses under a second are approximate." in export
+        assert "Short pauses are approximate:" not in group
 
     def test_the_change_says_the_same_and_the_unit_agrees(self):
         group = " ".join(pause_group().split())
@@ -93,6 +98,16 @@ class TestFineLevels:
         source = pathlib.Path("utils/srt_export.py").read_text()
 
         assert "Pauses under a second are approximate." in source
+
+
+class TestTheExportChoices:
+    def test_they_are_off_until_the_box_is_ticked(self):
+        source = " ".join(pathlib.Path("utils/srt_export.py").read_text().split())
+
+        assert "pause_min.set_enabled(False) pause_fmt.set_enabled(False)" in source
+        assert "pause_incl.on_value_change(pause_choices_on)" in source
+        assert "pause_min.set_enabled(bool(event.value))" in source
+        assert "pause_fmt.set_enabled(bool(event.value))" in source
 
 
 class TestInsideAParagraph:

@@ -1186,13 +1186,6 @@ def create() -> None:
                                                     " Short pauses are approximate."
                                                 )
 
-                                        def fine_pauses_shown() -> bool:
-                                            return (
-                                                editor.show_pauses
-                                                and editor.pause_threshold
-                                                < FINE_PAUSE_BELOW
-                                            )
-
                                         def save_pause_level(event) -> None:
                                             choice = event.sender.value
 
@@ -1205,11 +1198,8 @@ def create() -> None:
                                                 editor.set_pauses(True, choice)
 
                                             paint_pause_level(choice)
-                                            pause_notation.set_visibility(
+                                            pause_notation_toggle.set_enabled(
                                                 editor.show_pauses
-                                            )
-                                            pause_fine.set_visibility(
-                                                fine_pauses_shown()
                                             )
                                             app.storage.user[PAUSE_SHOW_KEY] = (
                                                 editor.show_pauses
@@ -1246,12 +1236,15 @@ def create() -> None:
                                                 "said for at least this long."
                                             )
 
-                                    # How a pause is written. Only offered when
-                                    # pauses are on, so the menu is no taller
-                                    # for a reader who does not use them.
+                                    # How a pause is written. Always drawn, and
+                                    # switched off while pauses are off: the
+                                    # menu is the same size with pauses off as
+                                    # with them on, as it is with the uncertain
+                                    # words, so the rows do not move under the
+                                    # pointer when the level is changed.
                                     with ui.row().classes(
                                         "items-center justify-between gap-4 no-wrap w-full"
-                                    ) as pause_notation:
+                                    ):
                                         notation_label = ui.label("Written as:")
                                         notation_label.classes(
                                             "text-sm text-theme-secondary"
@@ -1266,7 +1259,7 @@ def create() -> None:
                                                 editor.pause_notation
                                             )
 
-                                        ui.toggle(
+                                        pause_notation_toggle = ui.toggle(
                                             {
                                                 key: format_pause(6.4, key)
                                                 for key in PAUSE_NOTATIONS
@@ -1276,31 +1269,30 @@ def create() -> None:
                                             "dense unelevated no-caps role=group "
                                             f"{PAUSE_ON_COLOURS} "
                                             f"aria-labelledby={notation_label.html_id}"
-                                        ).on(
+                                        )
+                                        pause_notation_toggle.on(
                                             "update:model-value", save_pause_notation
                                         )
+                                        pause_notation_toggle.set_enabled(
+                                            editor.show_pauses
+                                        )
 
-                                    pause_notation.set_visibility(editor.show_pauses)
-
-                                    # Under a second a pause is within the
-                                    # error of the word times, so it is a
-                                    # pointer to where to listen. Shown only
-                                    # at those levels, and said again in the
-                                    # status line when the level changes.
-                                    pause_fine = ui.label(
-                                        "Short pauses are approximate: the word "
-                                        "times are not exact to a tenth of a "
-                                        "second."
-                                    ).classes("text-sm text-theme-muted")
-                                    pause_fine.set_visibility(fine_pauses_shown())
-
-                                    # Says what the figure is and is not: it
-                                    # comes from the transcription's timings, so
-                                    # a filler the model left out is a pause
-                                    # here, and nothing in the audio was checked.
+                                    # What the figure is and is not, in one
+                                    # place and always shown (the export says
+                                    # the same, in the same words): it comes
+                                    # from the transcription's timings, so a
+                                    # filler the model left out is a pause
+                                    # here, nothing in the audio was checked,
+                                    # and under a second a pause is within
+                                    # the error of the word times, so it is a
+                                    # pointer to where to listen. The status
+                                    # line says the last part again when the
+                                    # level changes to one that is under a
+                                    # second.
                                     ui.label(
                                         "Calculated from the transcription's "
-                                        "timing, not measured in the audio."
+                                        "timing, not measured in the audio. "
+                                        "Pauses under a second are approximate."
                                     ).classes("text-sm text-theme-muted")
 
                                     pause_status = ui.label().classes("sr-only")
