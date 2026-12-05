@@ -98,7 +98,7 @@ def cards(stats: Statistics) -> list:
             "Speaking time",
             [
                 figure_line(clock(stats.speaking_seconds)),
-                "Each speaker's time added up",
+                "Sum of all speakers' speaking time",
                 of_length,
             ],
         ),

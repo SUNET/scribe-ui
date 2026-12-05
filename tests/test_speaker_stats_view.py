@@ -117,7 +117,7 @@ class TestTheCards:
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0), media=125.0)
 
         assert written(card(cards(stats), "Speaking time")) == [
-            "Each speaker's time added up",
+            "Sum of all speakers' speaking time",
             "Media length: 2:05",
         ]
 
@@ -125,7 +125,7 @@ class TestTheCards:
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0))
 
         assert written(card(cards(stats), "Speaking time")) == [
-            "Each speaker's time added up",
+            "Sum of all speakers' speaking time",
             "Transcript ends at 0:10",
         ]
 
