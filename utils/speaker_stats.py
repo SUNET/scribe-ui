@@ -128,8 +128,7 @@ def about_dialog() -> Tuple[str, str]:
         "with the wrong speaker, carry over into them. They describe the "
         "transcript, not anyone's behaviour.",
         "Word counts are of the text as it is now, including any edits you "
-        "have made. Editing the text does not change the speaking time. "
-        "Shares are shares of the sum of all speakers' speaking time.",
+        "have made. Editing the text does not change the speaking time.",
     )
 
 
@@ -153,8 +152,7 @@ def about_file(today: Optional[date] = None, edited: bool = False) -> Tuple[str,
         "media itself. Mistakes in the transcript, such as a paragraph with "
         "the wrong speaker, carry over into them. They describe the "
         "transcript, not anyone's behaviour.",
-        f"Word counts are of the {text} at the time of the export. "
-        "Shares are shares of the sum of all speakers' speaking time.",
+        f"Word counts are of the {text} at the time of the export.",
     )
 
 
