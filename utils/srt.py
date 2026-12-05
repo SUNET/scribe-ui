@@ -170,6 +170,14 @@ class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixi
         self.undo_button = None
         self.redo_button = None
 
+        # The words of the transcript as it was read in, one flat list, so
+        # that "has the text been changed?" can be answered by comparing: the
+        # marks on edited words miss a word that was only taken away. None
+        # where nothing was read in. Only the words are kept, not the timing
+        # or who said them, since splitting, joining and renaming do not
+        # change the text.
+        self.loaded_words: Optional[List[str]] = None
+
         # Track unsaved changes
         self._has_unsaved_changes = False
         self._save_confirmation_dialog = None
@@ -873,6 +881,9 @@ class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixi
             self.speakers.add(segment.get("speaker", ""))
 
         self.renumber_captions()
+        self.loaded_words = [
+            word for caption in self.captions for word in caption.text.split()
+        ]
 
     def tidy_segments(self, raw_segments: list) -> list:
         """
