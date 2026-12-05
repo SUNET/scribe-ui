@@ -26,7 +26,7 @@ figures: the page only draws them.
 
 The figures are estimates *derived from the transcription and its speaker
 diarisation*, not measurements of the audio, and are said to be so wherever
-they are shown (LIMITATIONS). They describe; they do not assess anyone.
+they are shown (ABOUT). They describe; they do not assess anyone.
 
 How it is worked out
 --------------------
@@ -95,45 +95,20 @@ NO_SPEAKER_LABEL = "No speaker"
 
 NBSP = " "
 
-# What the figures are, said wherever they are shown (see the module text).
-# The dialog says the short ABOUT; the export files say the whole of this and
-# METHOD, since a file is read without the dialog.
-LIMITATIONS = (
-    "These figures are estimates: mistakes in the transcript, such as a "
-    "paragraph with the wrong speaker, carry over into them.",
-    "Word counts also depend on whether the transcript is verbatim, with "
-    "fillers and repetitions written out, or not.",
-    "They describe the transcript, not anyone's behaviour.",
-)
-
-# The dialog's own text under "About these figures": what a reader needs to
-# read the figures, in the site's words. What differs from one transcript to
-# the next is in basis_notes().
+# The text under "About these figures", the same in the dialog and in every
+# file: what a reader needs to read the figures, in the site's words. What
+# differs from one transcript to the next is in basis_notes().
 # The heading of both: the dialog's section and the files'.
 ABOUT_HEADING = "About these figures"
 
 ABOUT = (
     "Speaking time is taken from the timing of each word in the transcript. "
     "Editing the text changes the word counts, but not the speaking time. "
-    "When two people talk at the same time, the time counts for both.",
-    "These figures are estimates: mistakes in the transcript, such as a "
-    "paragraph with the wrong speaker, carry over into them. They describe "
-    "the transcript, not anyone's behaviour.",
-)
-
-# How the figures are worked out, for the export files.
-METHOD = (
-    "A turn lasts until another speaker takes over: paragraphs in a row by "
-    "the same speaker are one turn.",
-    "Words are counted in the text as it is now.",
-    "Speaking time is the time in which the speaker's words are timed, words "
-    "0.3\u00a0s or less apart counted as one stretch. Where a paragraph has "
-    "no timed words, its own start and end are used.",
-    "Overlapping speech counts in full for every speaker in it. Shares of "
-    "speaking time are shares of the sum of the speakers' times.",
-    "Time without transcribed speech is the length of the media less the "
-    "time in which anyone speaks. It can hold silence, music, noise or "
-    "speech that is not in the transcript.",
+    "Shares are shares of the sum of all speakers' speaking time.",
+    "These figures are estimates worked out from the transcript, not from "
+    "the media itself and not from what actually happened. Mistakes in the "
+    "transcript, such as a paragraph with the wrong speaker, carry over into "
+    "them. They describe the transcript, not anyone's behaviour.",
 )
 
 BASIS_WORDS = "words"
@@ -754,11 +729,12 @@ def basis_notes(stats: Statistics) -> List[str]:
 
 def notes(stats: Statistics) -> List[str]:
     """
-    What a reader needs to know to read the figures: the basis they rest on,
-    what is left out, how they are worked out and what they are not.
+    What a reader needs to know to read the figures: the basis they rest on
+    and what is left out where this transcript is not the usual (basis_notes()),
+    then ABOUT, which is also what the dialog says.
     """
 
-    return [*basis_notes(stats), *METHOD, *LIMITATIONS]
+    return [*basis_notes(stats), *ABOUT]
 
 
 def summary_sentence(stats: Statistics) -> str:

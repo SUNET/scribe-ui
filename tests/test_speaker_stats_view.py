@@ -30,8 +30,6 @@ from utils.chart_tables import CHART_STYLES, table_region
 from utils.speaker_stats import (
     ABOUT,
     ABOUT_HEADING,
-    LIMITATIONS,
-    METHOD,
     TABLE_HEADERS,
     basis_notes,
     notes,
@@ -199,17 +197,19 @@ class TestTheBars:
 
 
 class TestWhatItSays:
-    def test_the_notes_of_a_file_are_the_basis_the_method_and_the_limits(self):
+    def test_the_notes_of_a_file_are_the_basis_and_what_the_dialog_says(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
-        assert notes(stats) == [*basis_notes(stats), *METHOD, *LIMITATIONS]
+        assert notes(stats) == [*basis_notes(stats), *ABOUT]
 
     def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
         assert len(ABOUT) == 2
         assert "taken from the timing of each word in the transcript" in ABOUT[0]
         assert "Editing the text changes the word counts, but not the speaking time" in ABOUT[0]
-        assert "the time counts for both" in ABOUT[0]
-        assert "estimates" in ABOUT[1] and "carry over" in ABOUT[1]
+        assert "Shares are shares of the sum of all speakers' speaking time" in ABOUT[0]
+        assert "overlap" not in " ".join(ABOUT).lower() and "same time" not in " ".join(ABOUT)
+        assert "estimates worked out from the transcript" in ABOUT[1] and "carry over" in ABOUT[1]
+        assert "not from the media itself and not from what actually happened" in ABOUT[1]
         assert "not anyone's behaviour" in ABOUT[1]
 
     def test_the_dialog_uses_no_word_of_the_code(self):
@@ -239,11 +239,11 @@ class TestWhatItSays:
         assert "1 paragraph has no start or end time, so it is left out of all time figures." in basis_notes(stats)
 
     def test_the_files_say_these_are_estimates_and_not_a_judgement_of_anyone(self):
-        text = " ".join(LIMITATIONS)
+        stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
+        text = " ".join(notes(stats))
 
-        assert "estimates" in text and "carry over" in text
-        assert "They describe the transcript, not anyone's behaviour." in LIMITATIONS
-        assert "Word counts also depend on whether the transcript is verbatim" in text
+        assert "estimates worked out from the transcript" in text and "carry over" in text
+        assert "They describe the transcript, not anyone's behaviour." in text
         assert "diaris" not in text.lower() and "audio" not in text
 
     def test_nothing_to_measure_is_said_in_plain_words(self):
@@ -356,7 +356,7 @@ class TestOnThePage:
         assert "max-width" not in sentence
 
     def test_how_the_figures_are_worked_out_is_not_in_the_dialog(self):
-        assert "METHOD" not in VIEW and "<details" not in VIEW
+        assert "<details" not in VIEW
         assert ABOUT_HEADING == "About these figures"
         assert SHARE_HEADING == "Each speaker's share of the speaking time"
 

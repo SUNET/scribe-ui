@@ -28,8 +28,7 @@ import pytest
 
 from utils.caption import SRTCaption
 from utils.speaker_stats import (
-    LIMITATIONS,
-    METHOD,
+    ABOUT,
     NO_SPEAKER_LABEL,
     SPEECH_GAP,
     TABLE_HEADERS,
@@ -625,12 +624,12 @@ class TestWriting:
     def test_the_notes_say_what_the_figures_are(self):
         said = " ".join(notes(self.stats()))
 
-        for sentence in LIMITATIONS:
+        for sentence in ABOUT:
             assert sentence in said
 
-        assert "can hold silence, music, noise or speech that is not in the transcript" in said
         assert "not silence" not in said
         assert "estimates" in said
+        assert "not from the media itself and not from what actually happened" in said
 
     def test_the_notes_say_what_was_not_timed(self):
         stats = speaker_statistics([Paragraph("A", "x y", 3.0, 3.0)])
@@ -826,14 +825,7 @@ class TestAFormulaIsNotAFormula:
         assert not any(cell.startswith(("=", "+", "-", "@")) for r in rows for cell in r[:1] if r)
 
 
-class TestTheMethodReadsWell:
-    def test_there_is_no_comma_before_an_and_with_the_same_subject(self):
-        # Word's grammar check marks it ("in it, and is also given").
-        method = " ".join(METHOD)
-
-        assert "in it, and" not in method
-        assert "total of its own" not in method
-
+class TestOverlapIsNotWrittenOut:
     def test_overlap_is_worked_out_but_not_written_out(self):
         stats = speaker_statistics([Paragraph("A", "one", 0, 10), Paragraph("B", "two", 5, 15)])
         shown = " ".join(name for name, _ in totals_lines(stats))
