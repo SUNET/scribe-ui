@@ -204,13 +204,17 @@ class TestWhatItSays:
 
     def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
         assert len(ABOUT) == 2
-        assert "taken from the timing of each word in the transcript" in ABOUT[0]
-        assert "Editing the text changes the word counts, but not the speaking time" in ABOUT[0]
+        assert "Speaking time follows the timing in the transcript" in ABOUT[0]
+        assert "editing the text changes the word counts, but not the speaking time" in ABOUT[0]
         assert "Shares are shares of the sum of all speakers' speaking time" in ABOUT[0]
         assert "overlap" not in " ".join(ABOUT).lower() and "same time" not in " ".join(ABOUT)
         assert "estimates worked out from the transcript" in ABOUT[1] and "carry over" in ABOUT[1]
         assert "not from the media itself and not from what actually happened" in ABOUT[1]
         assert "not anyone's behaviour" in ABOUT[1]
+
+    def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
+        # "No timing for single words" is followed by this paragraph.
+        assert "each word" not in ABOUT[0]
 
     def test_the_dialog_uses_no_word_of_the_code(self):
         said = " ".join(ABOUT).lower()
