@@ -28,7 +28,7 @@ import pytest
 
 from utils.caption import SRTCaption
 from utils.speaker_stats import (
-    ABOUT,
+    about,
     NO_SPEAKER_LABEL,
     SPEECH_GAP,
     TABLE_HEADERS,
@@ -624,7 +624,7 @@ class TestWriting:
     def test_the_notes_say_what_the_figures_are(self):
         said = " ".join(notes(self.stats()))
 
-        for sentence in ABOUT:
+        for sentence in about():
             assert sentence in said
 
         assert "not silence" not in said

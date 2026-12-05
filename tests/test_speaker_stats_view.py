@@ -27,8 +27,9 @@ import re
 
 from utils.bar_chart import share_bars
 from utils.chart_tables import CHART_STYLES, table_region
+from utils.settings import short_service_name
 from utils.speaker_stats import (
-    ABOUT,
+    about,
     ABOUT_HEADING,
     TABLE_HEADERS,
     basis_notes,
@@ -200,28 +201,39 @@ class TestWhatItSays:
     def test_the_notes_of_a_file_are_the_basis_and_what_the_dialog_says(self):
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
-        assert notes(stats) == [*basis_notes(stats), *ABOUT]
+        assert notes(stats) == [*basis_notes(stats), *about()]
 
     def test_the_dialog_says_the_usual_in_two_short_paragraphs(self):
-        assert len(ABOUT) == 2
-        assert "Word counts are of the text as it was when these figures were made" in ABOUT[0]
-        assert "speaking time follows the timing in the transcript, not the words" in ABOUT[0]
-        assert "Shares are shares of the sum of all speakers' speaking time" in ABOUT[0]
-        assert "overlap" not in " ".join(ABOUT).lower() and "same time" not in " ".join(ABOUT)
-        assert "estimates worked out from the transcript" in ABOUT[1] and "carry over" in ABOUT[1]
-        assert "not from the media itself and not from what happened" in ABOUT[1]
-        assert "not anyone's behaviour" in ABOUT[1]
+        assert len(about()) == 2
+        assert f"Word counts are of the text as edited in {short_service_name()} when these figures were made" in about()[0]
+        assert "can differ from the original transcript" in about()[0]
+        assert "Speaking time follows the timing in the transcript, not the words" in about()[0]
+        assert "Shares are shares of the sum of all speakers' speaking time" in about()[0]
+        assert "overlap" not in " ".join(about()).lower() and "same time" not in " ".join(about())
+        assert "estimates worked out from the transcript" in about()[1] and "carry over" in about()[1]
+        assert "not from the media itself and not from what happened" in about()[1]
+        assert "not anyone's behaviour" in about()[1]
 
     def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
         # "No timing for single words" is followed by this paragraph.
-        assert "each word" not in ABOUT[0]
+        assert "each word" not in about()[0]
 
-    def test_the_notes_never_speak_of_editing_as_if_the_reader_of_a_file_could(self):
-        # A file's reader cannot edit the figures by editing the text.
-        assert "edit" not in " ".join(ABOUT).lower()
+    def test_editing_is_said_to_be_in_the_service_and_not_in_a_file(self):
+        # A file's reader must not take "edited" to mean the file.
+        first = about()[0]
+
+        assert f"edited in {short_service_name()}" in first
+        assert "edit" not in about()[1].lower()
+
+    def test_the_service_is_named_the_way_the_site_names_itself_in_running_text(self, monkeypatch):
+        from utils import speaker_stats
+
+        monkeypatch.setattr(speaker_stats, "short_service_name", lambda: "Någon Tjänst")
+
+        assert "edited in Någon Tjänst when" in speaker_stats.about()[0]
 
     def test_the_dialog_uses_no_word_of_the_code(self):
-        said = " ".join(ABOUT).lower()
+        said = " ".join(about()).lower()
 
         for word in ("diaris", "timings", "speaker labels", "recording", "basis", "segment", "measured from"):
             assert word not in said, word

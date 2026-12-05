@@ -26,7 +26,7 @@ figures: the page only draws them.
 
 The figures are estimates *derived from the transcription and its speaker
 diarisation*, not measurements of the audio, and are said to be so wherever
-they are shown (ABOUT). They describe; they do not assess anyone.
+they are shown (about()). They describe; they do not assess anyone.
 
 How it is worked out
 --------------------
@@ -87,6 +87,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from utils.settings import short_service_name
+
 # Words this close together, or closer, are one stretch of speech. The same figure
 # as the strip under the video (SRTEditor.speech_runs), so the two agree.
 SPEECH_GAP = 0.3
@@ -101,15 +103,27 @@ NBSP = " "
 # The heading of both: the dialog's section and the files'.
 ABOUT_HEADING = "Notes"
 
-ABOUT = (
-    "Word counts are of the text as it was when these figures were made, and "
-    "speaking time follows the timing in the transcript, not the words. "
-    "Shares are shares of the sum of all speakers' speaking time.",
-    "These figures are estimates worked out from the transcript, not from "
-    "the media itself and not from what happened. Mistakes in the "
-    "transcript, such as a paragraph with the wrong speaker, carry over into "
-    "them. They describe the transcript, not anyone's behaviour.",
-)
+def about() -> Tuple[str, str]:
+    """
+    The two paragraphs under "Notes", the same in the dialog and in every
+    file. They name the service where the text was edited, so that a reader
+    of an exported file does not take "edited" to mean the file.
+    """
+
+    name = short_service_name()
+
+    return (
+        f"Word counts are of the text as edited in {name} when these "
+        "figures were made, so they can differ from the original "
+        "transcript. Speaking time follows the timing in the transcript, "
+        "not the words. Shares are shares of the sum of all speakers' "
+        "speaking time.",
+        "These figures are estimates worked out from the transcript, not "
+        "from the media itself and not from what happened. Mistakes in the "
+        "transcript, such as a paragraph with the wrong speaker, carry over "
+        "into them. They describe the transcript, not anyone's behaviour.",
+    )
+
 
 BASIS_WORDS = "words"
 BASIS_PARAGRAPHS = "paragraphs"
@@ -705,7 +719,7 @@ def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
 def basis_notes(stats: Statistics) -> List[str]:
     """
     What a reader of this transcript's figures needs to be told beyond the
-    usual (ABOUT): speaking time taken from the paragraphs where words have
+    usual (about()): speaking time taken from the paragraphs where words have
     no timing, paragraphs with no timing at all, and a length that is the
     transcript's and not the media's. None for a transcript with word timings
     and a known media length.
@@ -731,10 +745,10 @@ def notes(stats: Statistics) -> List[str]:
     """
     What a reader needs to know to read the figures: the basis they rest on
     and what is left out where this transcript is not the usual (basis_notes()),
-    then ABOUT, which is also what the dialog says.
+    then about(), which is also what the dialog says.
     """
 
-    return [*basis_notes(stats), *ABOUT]
+    return [*basis_notes(stats), *about()]
 
 
 def summary_sentence(stats: Statistics) -> str:

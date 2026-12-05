@@ -44,7 +44,7 @@ from utils.bar_chart import SHARE_BAR_STYLES, share_bars
 from utils.chart_tables import CHART_STYLES, summary_cards, table_region
 from utils.common import focus_element
 from utils.speaker_stats import (
-    ABOUT,
+    about,
     ABOUT_HEADING,
     LENGTH_MEDIA,
     TABLE_HEADERS,
@@ -179,13 +179,13 @@ def draw(stats: Statistics) -> None:
     with section():
         heading(ABOUT_HEADING)
 
-        ui.label(ABOUT[0]).classes("speaker-stats-note")
+        ui.label(about()[0]).classes("speaker-stats-note")
 
         # Where this transcript is not as the paragraph above assumes.
         for line in basis_notes(stats):
             ui.label(line).classes("speaker-stats-note")
 
-        ui.label(ABOUT[1]).classes("speaker-stats-note")
+        ui.label(about()[1]).classes("speaker-stats-note")
 
 
 class SpeakerStatisticsDialog:
