@@ -88,28 +88,36 @@ class TestTheSettingsGroup:
         assert "width: 0;" in rule and "min-width: 100%;" in rule
 
 
-class TestFineLevels:
-    def test_the_note_is_always_there_and_says_what_the_export_says(self):
+class TestTheNote:
+    def test_the_menu_and_the_export_say_the_same(self):
         group = " ".join(pause_group().split())
         export = " ".join(pathlib.Path("utils/srt_export.py").read_text().split())
+        note = "Calculated from the transcription's"
 
-        # In the words of the export (the strings are split over lines in
-        # the source, so the end of the sentence is what is looked for).
-        assert group.count("Calculated from the transcription's") == 1
-        assert "Pauses under a second are approximate." in group
-        assert "Pauses under a second are approximate." in export
-        assert "Short pauses are approximate:" not in group
+        # Strings are split over lines in the source, so the start of the
+        # sentence is what is looked for, and that what follows it is the same.
+        assert group.count(note) == 1 and export.count(note) == 1
+        assert (
+            '"timing, not measured in the audio." ' in group
+            and '"timing, not measured in the audio." ' in export
+        )
 
-    def test_the_change_says_the_same_and_the_unit_agrees(self):
+    def test_no_level_is_called_less_exact_than_another(self):
+        # Everything in a machine transcription is approximate, and the
+        # pauses are not singled out; there is no threshold under which they
+        # are said to be worse, in the menu, in the status line or in the
+        # export.
+        for path in ("pages/srt.py", "utils/srt_export.py", "utils/srt_pauses.py"):
+            source = pathlib.Path(path).read_text()
+
+            assert "FINE_PAUSE_BELOW" not in source
+            assert "Short pauses are approximate" not in source
+            assert "Pauses under a second" not in source
+
+    def test_the_change_says_what_it_did_and_the_unit_agrees(self):
         group = " ".join(pause_group().split())
 
         assert '"second" if editor.pause_threshold == 1 else "seconds"' in group
-        assert 'pause_status.text += ( " Short pauses are approximate." )' in group
-
-    def test_the_export_dialog_says_it_too(self):
-        source = pathlib.Path("utils/srt_export.py").read_text()
-
-        assert "Pauses under a second are approximate." in source
 
 
 class TestTheExportChoices:

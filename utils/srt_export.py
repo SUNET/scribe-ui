@@ -1281,8 +1281,7 @@ class ExportMixin:
                                     pause_incl.on_value_change(pause_choices_on)
                                     ui.label(
                                         "Calculated from the transcription's "
-                                        "timing, not measured in the audio. "
-                                        "Pauses under a second are approximate."
+                                        "timing, not measured in the audio."
                                     ).classes("text-caption")
                                     ui.separator()
 

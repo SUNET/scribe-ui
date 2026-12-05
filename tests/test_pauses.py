@@ -26,7 +26,6 @@ from utils.srt import SRTEditor
 from utils.srt_pauses import (
     DEFAULT_PAUSE_NOTATION,
     DEFAULT_PAUSE_THRESHOLD,
-    FINE_PAUSE_BELOW,
     PAUSE_NOTATIONS,
     PAUSE_THRESHOLDS,
     clean_notation,
@@ -406,10 +405,8 @@ class TestFineLevels:
     def test_the_fine_levels_are_offered_and_never_the_default(self):
         assert 0.2 in PAUSE_THRESHOLDS and 0.5 in PAUSE_THRESHOLDS
         assert PAUSE_THRESHOLDS == tuple(sorted(PAUSE_THRESHOLDS))
-        assert DEFAULT_PAUSE_THRESHOLD >= FINE_PAUSE_BELOW
-
-    def test_the_levels_under_a_second_are_the_fine_ones(self):
-        assert [t for t in PAUSE_THRESHOLDS if t < FINE_PAUSE_BELOW] == [0.2, 0.5]
+        assert DEFAULT_PAUSE_THRESHOLD == 3.0
+        assert DEFAULT_PAUSE_THRESHOLD in PAUSE_THRESHOLDS
 
     def test_a_pause_of_exactly_the_level_is_kept(self):
         # 3.3 - 3.1 is 0.19999999999999973 in floating point.

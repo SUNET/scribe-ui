@@ -40,7 +40,6 @@ from utils.srt import (
 from utils.srt_pauses import (
     DEFAULT_PAUSE_NOTATION,
     DEFAULT_PAUSE_THRESHOLD,
-    FINE_PAUSE_BELOW,
     PAUSE_NOTATIONS,
     PAUSE_NOTATION_KEY,
     PAUSE_ON_COLOURS,
@@ -1181,11 +1180,6 @@ def create() -> None:
                                                 f"{unit} or longer shown."
                                             )
 
-                                            if editor.pause_threshold < FINE_PAUSE_BELOW:
-                                                pause_status.text += (
-                                                    " Short pauses are approximate."
-                                                )
-
                                         def save_pause_level(event) -> None:
                                             choice = event.sender.value
 
@@ -1277,22 +1271,19 @@ def create() -> None:
                                             editor.show_pauses
                                         )
 
-                                    # What the figure is and is not, in one
-                                    # place and always shown (the export says
-                                    # the same, in the same words): it comes
-                                    # from the transcription's timings, so a
-                                    # filler the model left out is a pause
-                                    # here, nothing in the audio was checked,
-                                    # and under a second a pause is within
-                                    # the error of the word times, so it is a
-                                    # pointer to where to listen. The status
-                                    # line says the last part again when the
-                                    # level changes to one that is under a
-                                    # second.
+                                    # What the figure is and is not, always
+                                    # shown (the export says the same, in the
+                                    # same words): it comes from the
+                                    # transcription's timings, so a filler the
+                                    # model left out is a pause here, and
+                                    # nothing in the audio was checked.
+                                    # Everything in a machine transcription is
+                                    # approximate; that is not said of the
+                                    # pauses alone, nor is a level named as
+                                    # less exact than another.
                                     ui.label(
                                         "Calculated from the transcription's "
-                                        "timing, not measured in the audio. "
-                                        "Pauses under a second are approximate."
+                                        "timing, not measured in the audio."
                                     ).classes(
                                         "text-sm text-theme-muted "
                                         "editor-settings-note"

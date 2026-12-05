@@ -44,15 +44,9 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 # The thresholds offered, in seconds, and the one a reader starts on. The two
-# shortest are for reading a conversation closely: they are finer than the word
-# times can be trusted to be (see FINE_PAUSE_BELOW), and are never the default.
+# shortest are for reading a conversation closely, and are never the default.
 PAUSE_THRESHOLDS = (0.2, 0.5, 1.0, 2.0, 3.0, 5.0)
 DEFAULT_PAUSE_THRESHOLD = 3.0
-
-# A threshold under this is within the error of the word times (a word can be
-# dated from the silence before it), so a pause that short is a pointer to
-# where to listen, not a measurement. The menu says so.
-FINE_PAUSE_BELOW = 1.0
 
 # A gap is rounded to this many decimals before it is compared with a
 # threshold. The words are timed to a few decimals, and 3.3 - 3.1 is
