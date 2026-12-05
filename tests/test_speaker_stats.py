@@ -49,6 +49,7 @@ from utils.speaker_stats import (
     statistics_text,
     summary_sentence,
     table_rows,
+    totals_lines,
 )
 from utils.srt import SRTEditor
 
@@ -830,6 +831,17 @@ class TestTheMethodReadsWell:
         # Word's grammar check marks it ("in it, and is also given").
         method = " ".join(METHOD)
 
-        assert "in it and is also given" in method
         assert "in it, and" not in method
+        assert "total of its own" not in method
+
+    def test_overlap_is_worked_out_but_not_written_out(self):
+        stats = speaker_statistics([Paragraph("A", "one", 0, 10), Paragraph("B", "two", 5, 15)])
+        shown = " ".join(name for name, _ in totals_lines(stats))
+
+        assert stats.overlap_seconds == pytest.approx(5.0)
+        assert "verlap" not in shown
+        assert not any(
+            "verlap" in row[0] for row in csv.reader(io.StringIO(statistics_csv(stats))) if row
+            and not row[0].startswith("Overlapping speech counts")
+        )
 

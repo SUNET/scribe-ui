@@ -79,13 +79,12 @@ def written(lines):
 
 
 class TestTheCards:
-    def test_four_cards_in_a_fixed_order(self):
+    def test_three_cards_in_a_fixed_order(self):
         stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), Paragraph("B", "three", 10.0, 20.0), media=30.0)
 
         assert [name for name, _ in cards(stats)] == [
             "Speaking time",
             "Turns",
-            "Overlapping speech",
             "Without transcribed speech",
         ]
 
@@ -143,10 +142,11 @@ class TestTheCards:
         assert lines == ["Silence, music, noise or speech not in the transcript"]
         assert not any("not silence" in line.lower() or "not the same as silence" in line.lower() for line in lines)
 
-    def test_overlap_is_two_or_more_speaking_at_the_same_time(self):
+    def test_overlap_is_not_a_card_while_the_transcripts_cannot_show_it(self):
+        # One speaker per word, so it would read 0:00 and mislead (AGENTS.md).
         stats = stats_of(Paragraph("A", "one", 0.0, 10.0), Paragraph("B", "two", 5.0, 15.0), media=20.0)
 
-        assert written(card(cards(stats), "Overlapping speech")) == ["Two or more speaking at the same time"]
+        assert "Overlapping speech" not in [name for name, _ in cards(stats)]
 
     def test_no_card_uses_a_word_the_site_keeps_for_something_else(self):
         # "Recording" is the original recording on this site; a file's length is its media length.

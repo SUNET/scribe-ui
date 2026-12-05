@@ -53,10 +53,13 @@ Speaking time
 
 Overlapping speech
     Each speaker gets the whole of their time, so two people speaking at once
-    are both counted for it; the time when more than one is speaking is given
-    as a total of its own (`overlap_seconds`). Speakers' shares of the speaking
-    time are measured against the *sum* of the speakers' times, so they add up
-    to 100 %.
+    are both counted for it. The time when more than one is speaking is worked
+    out (`overlap_seconds`) but is *not shown* in the dialog or the files: the
+    transcripts this site makes have one speaker per word, so it would
+    nearly always read 0:00 and suggest that nobody spoke at the same time
+    (see AGENTS.md for what is needed to show it). Speakers' shares of the
+    speaking time are measured against the *sum* of the speakers' times, so
+    they add up to 100 %.
 
 Time without transcribed speech
     The length of the recording (or, where that is not known, the end of the
@@ -126,9 +129,8 @@ METHOD = (
     "Speaking time is the time in which the speaker's words are timed, words "
     "0.3\u00a0s or less apart counted as one stretch. Where a paragraph has "
     "no timed words, its own start and end are used.",
-    "Overlapping speech counts in full for every speaker in it and is also "
-    "given as a total of its own. Shares of speaking time are shares of the "
-    "sum of the speakers' times.",
+    "Overlapping speech counts in full for every speaker in it. Shares of "
+    "speaking time are shares of the sum of the speakers' times.",
     "Time without transcribed speech is the length of the media less the "
     "time in which anyone speaks. It can hold silence, music, noise or "
     "speech that is not in the transcript.",
@@ -720,7 +722,6 @@ def totals_lines(stats: Statistics) -> List[Tuple[str, str]]:
     return [
         ("Speakers", integer(stats.speakers)),
         ("Paragraphs", integer(stats.paragraphs)),
-        ("Overlapping speech", clock(stats.overlap_seconds)),
         ("Time without transcribed speech", clock(stats.no_speech_seconds)),
         length_line(stats),
     ]
@@ -858,7 +859,6 @@ def statistics_csv(stats: Statistics) -> str:
     writer.writerow(["Speakers", stats.speakers])
     writer.writerow(["Paragraphs", stats.paragraphs])
     writer.writerow(["Paragraphs with no timing", stats.untimed_paragraphs])
-    writer.writerow(["Overlapping speech (s)", plain(stats.overlap_seconds, 1)])
     writer.writerow(
         ["Time without transcribed speech (s)", plain(stats.no_speech_seconds, 1)]
     )

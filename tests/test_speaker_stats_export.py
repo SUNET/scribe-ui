@@ -388,7 +388,7 @@ class TestRtf:
         out = rtf_statistics(stats)
 
         assert max(int(n) for n in re.findall(r"\\cellx(\d+)", out)) <= RTF_TEXT_WIDTH <= 8640
-        assert sum(rtf_even_widths(5)) <= RTF_TEXT_WIDTH
+        assert sum(rtf_even_widths(4)) <= RTF_TEXT_WIDTH
         assert len(rtf_column_widths(list(TABLE_HEADERS), table_rows(stats))) == len(TABLE_HEADERS)
 
 

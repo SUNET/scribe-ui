@@ -110,13 +110,6 @@ def cards(stats: Statistics) -> list:
             ],
         ),
         (
-            "Overlapping speech",
-            [
-                figure_line(clock(stats.overlap_seconds)),
-                "Two or more speaking at the same time",
-            ],
-        ),
-        (
             "Without transcribed speech",
             [
                 figure_line(clock(stats.no_speech_seconds)),
