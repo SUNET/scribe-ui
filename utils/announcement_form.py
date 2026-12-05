@@ -169,12 +169,12 @@ def check_form(message, starts, ends) -> tuple[dict, dict]:
     if not text.strip():
         errors["message"] = "Enter a message."
     else:
-        # What is saved is what will be shown: text and links only. A
+        # What is saved is what will be shown: text, emphasis and links only. A
         # message of nothing but markup would save as an empty banner.
         reduced = safe_message(text).strip()
 
         if not plain_text(reduced).strip():
-            errors["message"] = "The message has no text. Only plain text and links are kept."
+            errors["message"] = "The message has no text. Only plain text, bold, italic and links are kept."
         else:
             clean["message"] = reduced
 

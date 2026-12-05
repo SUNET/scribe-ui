@@ -15,13 +15,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""What an announcement's message may contain: text and links, nothing else."""
+"""What an announcement's message may contain: text, links and emphasis, nothing else."""
 
+import random
 import re
+from html.parser import HTMLParser
 
 import pytest
 
-from utils.announcement_html import plain_text, safe_href, safe_message
+from utils.announcement_html import EMPHASIS, MAX_OPEN_TAGS, plain_text, safe_href, safe_message
 
 HOSTILE = [
     "<script>alert(1)</script>",
@@ -54,6 +56,35 @@ HOSTILE = [
 ]
 
 
+ALLOWED_TAGS = {"a", *EMPHASIS}
+
+
+class _Nesting(HTMLParser):
+    """Whether what is drawn is well nested: every end tag closes the innermost open tag."""
+
+    def __init__(self):
+        super().__init__()
+        self.open = []
+        self.ok = True
+
+    def handle_starttag(self, tag, attrs):
+        self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        if not self.open or self.open[-1] != tag:
+            self.ok = False
+        else:
+            self.open.pop()
+
+
+def well_nested(markup: str) -> bool:
+    parser = _Nesting()
+    parser.feed(markup)
+    parser.close()
+
+    return parser.ok and not parser.open
+
+
 def tags(html: str) -> list:
     return re.findall(r"<\s*/?\s*([a-zA-Z0-9]+)", html)
 
@@ -79,8 +110,74 @@ class TestWhatIsKept:
         assert "<script" not in out
         assert out.count('"') == 2
 
+    def test_emphasis_is_kept(self):
+        assert safe_message("<b>Maintenance:</b> tonight") == "<b>Maintenance:</b> tonight"
+        assert safe_message("<strong>a</strong> <i>b</i> <em>c</em>") == "<strong>a</strong> <i>b</i> <em>c</em>"
+        assert safe_message("<B>loud</B>") == "<b>loud</b>"
+
     def test_other_tags_go_and_their_words_stay(self):
-        assert safe_message("<b>bold</b> and <i>italic</i><br>done") == "bold and italicdone"
+        assert safe_message("<u>under</u> <span>s</span> <p>p</p><br>done") == "under s pdone"
+
+    def test_what_emphasis_carries_goes(self):
+        out = safe_message('<b onclick="x()" style="color:red" class="c" id="i">t</b>')
+
+        assert out == "<b>t</b>"
+
+    def test_emphasis_and_a_link_can_hold_each_other(self):
+        assert (
+            safe_message('<b>see <a href="https://ok.example">the page</a></b>')
+            == '<b>see <a href="https://ok.example">the page</a></b>'
+        )
+        assert (
+            safe_message('<a href="https://ok.example"><b>bold link</b></a>')
+            == '<a href="https://ok.example"><b>bold link</b></a>'
+        )
+
+    def test_emphasis_left_open_is_shut(self):
+        assert safe_message("a <b>b <i>c") == "a <b>b <i>c</i></b>"
+
+    def test_an_end_tag_with_nothing_open_is_nothing(self):
+        assert safe_message("a</b>b</a>c") == "abc"
+
+    def test_an_end_tag_out_of_order_closes_what_is_inside_and_opens_it_again(self):
+        assert safe_message("<b>a<i>b</b>c</i>d") == "<b>a<i>b</i></b><i>c</i>d"
+        assert (
+            safe_message('<b><a href="https://ok.example">x</b>y</a>z')
+            == '<b><a href="https://ok.example">x</a></b><a href="https://ok.example">y</a>z'
+        )
+
+    def test_a_link_inside_emphasis_inside_a_link_ends_the_first_link_and_keeps_the_emphasis(self):
+        out = safe_message('<a href="https://a.example">one<b>two<a href="https://b.example">three</a></b></a>')
+
+        assert out == (
+            '<a href="https://a.example">one<b>two</b></a>'
+            '<b><a href="https://b.example">three</a></b>'
+        )
+        assert well_nested(out) and safe_message(out) == out
+
+    def test_a_link_that_is_not_one_leaves_its_emphasis_alone(self):
+        assert safe_message('<b>x <a href="javascript:y">z</b></a>') == "<b>x z</b>"
+
+    def test_tags_beyond_the_number_allowed_open_are_dropped_and_their_words_kept(self):
+        deep = "<b>" * (MAX_OPEN_TAGS + 5) + "x" + "</b>" * (MAX_OPEN_TAGS + 5)
+        out = safe_message(deep)
+
+        assert out.count("<b>") == MAX_OPEN_TAGS == out.count("</b>")
+        assert "x" in out and well_nested(out) and safe_message(out) == out
+
+    def test_a_great_deal_of_nesting_is_not_slow(self):
+        import time
+
+        # Many of one kind open, then end tags that find another kind below.
+        for message in (
+            "<b>" * 100000 + "x" + "</b>" * 100000,
+            "<i>" * 50000 + "<b>" * 50000 + "</i>" * 50000,
+            '<a href="javascript:x">' * 100000 + "</a>" * 100000,
+        ):
+            start = time.perf_counter()
+            safe_message(message)
+
+            assert time.perf_counter() - start < 1.5
 
     def test_what_a_link_carries_besides_its_address_goes(self):
         out = safe_message('<a href="https://ok.example" onclick="x()" style="y" target="_blank">t</a>')
@@ -115,10 +212,11 @@ class TestWhatIsKept:
 
 class TestWhatIsNotAllowed:
     @pytest.mark.parametrize("hostile", HOSTILE)
-    def test_nothing_but_links_is_left(self, hostile):
+    def test_nothing_but_links_and_emphasis_is_left(self, hostile):
         out = safe_message(hostile)
 
-        assert set(tags(out)) <= {"a"}, out
+        assert set(tags(out)) <= ALLOWED_TAGS, out
+        assert well_nested(out), out
         assert not re.search(r"(?i)\bon[a-z]+\s*=", out), out
         assert "javascript:" not in re.sub(r"[\s\x00-\x1f]", "", out).lower(), out
         assert "<script" not in out.lower()
@@ -129,6 +227,23 @@ class TestWhatIsNotAllowed:
         once = safe_message(hostile)
 
         assert safe_message(once) == once
+
+    def test_whatever_is_written_is_well_nested_and_the_same_the_second_time(self):
+        # Pieces of a message put together at random, in every order.
+        pieces = [
+            "<b>", "</b>", "<i>", "</i>", "<em>", "</em>", "<strong>", "</strong>",
+            '<a href="https://a.example">', '<a href="javascript:x">', "</a>",
+            "<script>", "</script>", "<u>", "</u>", "<b/>", "<a/>", "text ", "<", ">", "&amp;",
+        ]
+        rng = random.Random(208)
+
+        for _ in range(3000):
+            message = "".join(rng.choice(pieces) for _ in range(rng.randint(1, 25)))
+            out = safe_message(message)
+
+            assert set(tags(out)) <= ALLOWED_TAGS, (message, out)
+            assert well_nested(out), (message, out)
+            assert safe_message(out) == out, (message, out)
 
     def test_the_contents_of_script_and_style_go_with_them(self):
         assert safe_message("a<script>alert(1)</script>b<style>x{}</style>c") == "abc"
@@ -172,6 +287,9 @@ class TestPlainText:
 
     def test_the_words_with_no_markup(self):
         assert plain_text('See <a href="https://ok.example">the <b>page</b></a> now') == "See the page now"
+
+    def test_emphasis_is_not_kept_in_plain_text(self):
+        assert plain_text("<b>Maintenance:</b> <i>tonight</i>") == "Maintenance: tonight"
 
     def test_a_less_than_sign_is_text(self):
         assert plain_text("1 < 2 & 3 > 2") == "1 < 2 & 3 > 2"

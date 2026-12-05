@@ -352,7 +352,7 @@ def _show_announcement_banners(user_data: dict | None) -> None:
         )
 
     # The message is written by an administrator and shown to everyone, so
-    # it is reduced to text and links when it is drawn
+    # it is reduced to text, emphasis and links when it is drawn
     # (utils/announcement_html.py); messages stored before that were never
     # reduced.
     # JS to fix link attributes (target, rel) for all banner links

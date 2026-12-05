@@ -164,7 +164,7 @@ def _announcement_dialog(ann: dict | None = None) -> None:
             ui.label(title).classes("text-2xl font-bold mb-2").props("role=heading aria-level=2")
 
             help_text = ui.label(
-                "Plain text and links. Write a link as "
+                "Text, with <b>bold</b>, <i>italic</i> and links. Write a link as "
                 '<a href="https://example.com">link text</a>; '
                 "any other formatting is removed."
             ).classes("text-body2 text-theme-muted mb-2")
@@ -334,7 +334,9 @@ def _show_announcements_help() -> None:
             with ui.column().classes("gap-1"):
                 ui.label("The message").classes("text-lg font-semibold").props("role=heading aria-level=3")
                 ui.label(
-                    "The message is plain text and links. A link is written as "
+                    "The message is text with bold, italic and links. Bold is "
+                    "written <b>like this</b> and italic <i>like this</i> "
+                    "(<strong> and <em> do the same). A link is written as "
                     '<a href="https://example.com">link text</a>, to an '
                     "https address, an http address or a page on this service "
                     '(for example "/user"). Anything else, such as other '

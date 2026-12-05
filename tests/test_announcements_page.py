@@ -41,7 +41,7 @@ class TestTheHeader:
     def test_the_help_says_what_a_message_may_hold(self):
         help_text = SOURCE[SOURCE.index("def _show_announcements_help") : SOURCE.index("@ui.page(PAGE_URL)")]
 
-        assert "plain text and links" in help_text.lower()
+        assert "text with bold, italic and links" in help_text.lower()
         assert "removed when the" in help_text
         assert help_text.count('role=heading aria-level=3') >= 4
 

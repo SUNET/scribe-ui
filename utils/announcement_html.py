@@ -16,17 +16,23 @@
 # limitations under the License.
 
 """
-What an announcement's message may contain: plain text and links.
+What an announcement's message may contain: plain text, links and emphasis.
 
 The message is written by an administrator and shown, as HTML, in a banner
 on every page for every signed-in user. Left as it is, whatever is stored is
-what runs in their browsers; so it is reduced to text and links, both when
-it is saved and again when it is shown (the stored ones were never reduced).
+what runs in their browsers; so it is reduced to text, links and emphasis, both
+when it is saved and again when it is shown (the stored ones were never
+reduced).
 
 A link is an `<a href>` to http, https or a path on the service itself
 ("/user"). Any other address ("javascript:", "data:", "//elsewhere") is not
-a link: its text stays, the link goes. Every other tag goes and its text
-stays; the contents of `script` and `style` go with them.
+a link: its text stays, the link goes. Emphasis is `b`, `strong`, `i` and
+`em`, with no attributes at all ("<b onclick=...>" is "<b>"), at most
+MAX_OPEN_TAGS tags open at once. Every other tag goes and its text stays; the contents of `script` and `style` go with them.
+
+What is drawn is always well nested: a tag that ends out of order closes what
+is inside it and opens that again after it, so reducing the result a second
+time changes nothing.
 """
 
 import html
@@ -34,6 +40,13 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 LINK_SCHEMES = ("http", "https")
+
+EMPHASIS = ("b", "strong", "i", "em")
+
+# More than this many tags open at once is not a message but an attack on the
+# browser's nesting, and on the work of reading it: a tag that would be open
+# beyond it is dropped and its words kept.
+MAX_OPEN_TAGS = 20
 
 
 def safe_href(value) -> str | None:
@@ -64,42 +77,101 @@ def safe_href(value) -> str | None:
 
 
 class _Reducer(HTMLParser):
+    """
+    Reads a message and writes it back as text, links and emphasis. `links`
+    is False for plain text, where every tag goes.
+
+    `stack` is what is open, innermost last, as (tag, address, drawn): a link
+    that is not one is on it too with drawn False, so that its end tag finds
+    it and not something else. It never holds more than MAX_OPEN_TAGS.
+    """
+
     def __init__(self, links: bool) -> None:
         super().__init__(convert_charrefs=True)
         self.links = links
         self.out: list[str] = []
-        self.open_links: list[bool] = []
+        self.stack: list[tuple] = []
         self.skipping = 0
+
+    def _opening(self, tag, address) -> str:
+        if tag == "a":
+            return f'<a href="{html.escape(address, quote=True)}">'
+
+        return f"<{tag}>"
+
+    def _end(self, tag) -> None:
+        """
+        Close the innermost `tag` that is open. What is inside it is closed
+        first and opened again after it, as a browser would draw it, so what
+        is written is well nested.
+        """
+
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                break
+        else:
+            return
+
+        inside = self.stack[index + 1 :]
+        _, _, drawn = self.stack[index]
+
+        if drawn:
+            for name, _, was_drawn in reversed(inside):
+                if was_drawn:
+                    self.out.append(f"</{name}>")
+
+            self.out.append(f"</{tag}>")
+
+        del self.stack[index:]
+
+        if drawn:
+            for name, address, was_drawn in inside:
+                if was_drawn:
+                    self.out.append(self._opening(name, address))
+
+        self.stack.extend(inside)
 
     def handle_starttag(self, tag, attrs) -> None:
         if tag in ("script", "style"):
             self.skipping += 1
             return
 
-        if tag != "a":
+        if not self.links:
+            return
+
+        if tag not in EMPHASIS and tag != "a":
+            return
+
+        if tag in EMPHASIS:
+            if len(self.stack) < MAX_OPEN_TAGS:
+                self.stack.append((tag, None, True))
+                self.out.append(f"<{tag}>")
+
             return
 
         # A browser ends a link where the next one begins, and the markup
         # saved should read the way it will be drawn.
-        if self.open_links and self.open_links[-1]:
-            self.out.append("</a>")
-            self.open_links[-1] = False
+        if any(name == "a" and drawn for name, _, drawn in self.stack):
+            self._end("a")
 
-        href = safe_href(dict(attrs).get("href")) if self.links else None
-        self.open_links.append(href is not None)
+        if len(self.stack) >= MAX_OPEN_TAGS:
+            return
+
+        href = safe_href(dict(attrs).get("href"))
+        self.stack.append(("a", href, href is not None))
 
         if href is not None:
-            self.out.append(f'<a href="{html.escape(href, quote=True)}">')
+            self.out.append(self._opening("a", href))
 
     def handle_startendtag(self, tag, attrs) -> None:
-        # <a/> encloses nothing: no link, and nothing to close.
+        # <a/> and <b/> enclose nothing: no link, no emphasis, nothing to close.
         return
 
     def handle_endtag(self, tag) -> None:
         if tag in ("script", "style"):
             self.skipping = max(0, self.skipping - 1)
-        elif tag == "a" and self.open_links and self.open_links.pop():
-            self.out.append("</a>")
+        elif self.links and (tag == "a" or tag in EMPHASIS):
+            self._end(tag)
 
     def handle_data(self, data) -> None:
         if not self.skipping:
@@ -108,16 +180,18 @@ class _Reducer(HTMLParser):
     def result(self) -> str:
         self.close()
 
-        # A link left open is shut, so what follows the message is not
+        # Whatever is left open is shut, so what follows the message is not
         # part of it.
-        self.out.extend("</a>" for opened in self.open_links if opened)
-        self.open_links = []
+        self.out.extend(
+            f"</{name}>" for name, _, drawn in reversed(self.stack) if drawn
+        )
+        self.stack = []
 
         return "".join(self.out)
 
 
 def safe_message(message) -> str:
-    """The message reduced to text and links, as HTML to show or to save."""
+    """The message reduced to text, links and emphasis, as HTML to show or to save."""
 
     if not isinstance(message, str):
         return ""

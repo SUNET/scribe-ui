@@ -175,7 +175,7 @@ class TestCheckForm:
 
         assert errors == {}
         assert clean == {
-            "message": "Maintenance tonight",
+            "message": "Maintenance <b>tonight</b>",
             "starts_at": "2026-12-01",
             "ends_at": "2026-12-02 06:00",
         }
