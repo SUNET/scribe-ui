@@ -23,6 +23,7 @@ written. Pure functions and the editor's own paragraphs; no page is needed.
 import csv
 import inspect
 import io
+import json
 
 import pytest
 
@@ -48,6 +49,7 @@ from utils.speaker_stats import (
     statistics_text,
     summary_sentence,
     table_rows,
+    text_was_edited,
     totals_lines,
 )
 from utils.srt import SRTEditor
@@ -837,3 +839,85 @@ class TestOverlapIsNotWrittenOut:
             and not row[0].startswith("Overlapping speech counts")
         )
 
+
+
+class TestWasTheTextEdited:
+    """
+    A file says "as edited" only where the text is known to have been edited:
+    a word marked as edited, or the words now not being the words that were
+    read in. A word only taken away leaves no mark, and is found by comparing.
+    """
+
+    DATA = json.dumps(
+        {
+            "segments": [
+                {"start": 0.0, "end": 4.0, "text": "Hello there my friend.", "speaker": "A"},
+                {"start": 4.0, "end": 8.0, "text": "Good day to you.", "speaker": "B"},
+            ],
+            "preserve_segments": True,
+        }
+    )
+
+    def editor(self):
+        editor = SRTEditor("id", "txt", "f")
+        editor.parse_txt(self.DATA)
+
+        return editor
+
+    def change(self, editor, index, text):
+        # What the editor does to a paragraph whose text is changed.
+        caption = editor.captions[index]
+        editor.carry_marks(caption, text)
+        caption.text = text
+
+    def test_a_transcript_as_it_was_read_in_has_not_been_edited(self):
+        editor = self.editor()
+
+        assert text_was_edited(editor) is False
+        assert editor_statistics(editor).edited is False
+
+    def test_a_replaced_or_added_word_is_an_edit(self):
+        editor = self.editor()
+
+        self.change(editor, 0, "Hello there my dear friend.")
+
+        assert text_was_edited(editor) is True
+        assert editor_statistics(editor).edited is True
+
+    def test_a_word_only_taken_away_is_an_edit_too(self):
+        # It leaves no mark on any word: only the comparison finds it.
+        editor = self.editor()
+
+        self.change(editor, 0, "Hello my friend.")
+
+        assert not any(caption.edited_words for caption in editor.captions)
+        assert text_was_edited(editor) is True
+
+    def test_a_paragraph_taken_away_is_an_edit(self):
+        editor = self.editor()
+        del editor.captions[1]
+
+        assert text_was_edited(editor) is True
+
+    def test_renaming_a_speaker_or_joining_paragraphs_is_not_an_edit_of_the_text(self):
+        editor = self.editor()
+        editor.captions[0].speaker = "Anna"
+        editor.captions[0].text += " " + editor.captions[1].text
+        del editor.captions[1]
+
+        assert text_was_edited(editor) is False
+
+    def test_an_edit_saved_earlier_is_known_from_its_marks(self):
+        data = json.loads(self.DATA)
+        data["segments"][0]["edited"] = [1]
+        editor = SRTEditor("id", "txt", "f")
+        editor.parse_txt(json.dumps(data))
+
+        assert text_was_edited(editor) is True
+
+    def test_where_nothing_is_known_of_what_was_read_in_nothing_is_claimed(self):
+        editor = SRTEditor("id", "txt", "f")
+        editor.captions.append(SRTCaption(1, "00:00:00,000", "00:00:04,000", "a b c", speaker="A"))
+
+        assert editor.loaded_words is None
+        assert text_was_edited(editor) is False

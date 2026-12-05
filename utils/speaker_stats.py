@@ -83,7 +83,7 @@ Paragraphs with no speaker
 import csv
 import io
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -133,17 +133,19 @@ def about_dialog() -> Tuple[str, str]:
     )
 
 
-def about_file(today: Optional[date] = None) -> Tuple[str, str]:
+def about_file(today: Optional[date] = None, edited: bool = False) -> Tuple[str, str]:
     """
     The two paragraphs of an exported file. A file is read where the dialog
     is not and long after it was made, so it names the service that made the
-    figures and the day, says that the word counts are of the text as it was
-    then, and never speaks of "editing the text" (the reader of a file could
-    take it to mean the file). `today` is for the tests.
+    figures and the day. It says the word counts are of the text *as edited*
+    only where the text is known to have been edited (`edited`,
+    text_was_edited()), and never speaks of "editing the text" (the reader of
+    a file could take it to mean the file). `today` is for the tests.
     """
 
     name = service_name()
     day = (today or date.today()).isoformat()
+    text = f"text as edited in {name}" if edited else "text"
 
     return (
         f"These figures were calculated automatically by {name} on {day}. "
@@ -151,9 +153,8 @@ def about_file(today: Optional[date] = None) -> Tuple[str, str]:
         "media itself. Mistakes in the transcript, such as a paragraph with "
         "the wrong speaker, carry over into them. They describe the "
         "transcript, not anyone's behaviour.",
-        f"Word counts are of the text as edited in {name} at the time of "
-        "the export. Shares are shares of the sum of all speakers' "
-        "speaking time.",
+        f"Word counts are of the {text} at the time of the export. "
+        "Shares are shares of the sum of all speakers' speaking time.",
     )
 
 
@@ -242,6 +243,10 @@ class Statistics:
     basis: str
     untimed_paragraphs: int
     paragraphs: int
+    # Whether the text is known to have been changed since it was read in
+    # (text_was_edited()). False where that is not known: a file then says
+    # only what it is sure of.
+    edited: bool = False
 
     @property
     def speakers(self) -> int:
@@ -557,11 +562,37 @@ def editor_statistics(editor) -> Statistics:
     has, if any.
     """
 
-    return speaker_statistics(
+    stats = speaker_statistics(
         editor.captions,
         editor.caption_words,
         getattr(editor, "media_seconds", None),
     )
+
+    return replace(stats, edited=text_was_edited(editor))
+
+
+def text_was_edited(editor) -> bool:
+    """
+    Whether the text is known to have been changed since it was read in: a
+    word the reader marked as edited (what the editor records, and what a save
+    keeps), or the words now not being the words that were read in -- which
+    also finds a word that was only taken away, since that leaves no mark.
+    False where neither is known to hold, including where no record of what
+    was read in exists, so that the answer is never a claim of an edit that
+    may not have been made.
+    """
+
+    if any(getattr(caption, "edited_words", None) for caption in editor.captions):
+        return True
+
+    loaded = getattr(editor, "loaded_words", None)
+
+    if loaded is None:
+        return False
+
+    now = [word for caption in editor.captions for word in caption.text.split()]
+
+    return now != loaded
 
 
 # -- How the figures are written ---------------------------------------------
@@ -781,7 +812,7 @@ def notes(stats: Statistics) -> List[str]:
     counts and shares. The dialog has its own text.
     """
 
-    first, second = about_file()
+    first, second = about_file(edited=stats.edited)
 
     return [first, *basis_notes(stats), second]
 

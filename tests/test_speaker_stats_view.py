@@ -24,6 +24,7 @@ source, as the page's other tests do.
 
 import pathlib
 import re
+from dataclasses import replace
 from datetime import date
 
 from utils.bar_chart import share_bars
@@ -224,14 +225,26 @@ class TestWhatItSays:
 
         assert speaker_stats.service_name() == get_settings().SERVICE_NAME
 
-        what_they_are, how_to_read = about_file(date(2026, 12, 5))
+        what_they_are, _ = about_file(date(2026, 12, 5))
 
         assert f"by {get_settings().SERVICE_NAME} on 2026-12-05." in what_they_are
-        assert f"edited in {get_settings().SERVICE_NAME}" in how_to_read
 
         monkeypatch.setattr(speaker_stats, "service_name", lambda: "Någon Tjänst")
 
         assert f"by Någon Tjänst on {date.today().isoformat()}." in speaker_stats.about_file()[0]
+
+    def test_a_file_says_as_edited_only_where_the_text_was_edited(self):
+        name = get_settings().SERVICE_NAME
+
+        assert about_file(edited=True)[1].startswith(f"Word counts are of the text as edited in {name} at the time of the export.")
+        assert about_file(edited=False)[1].startswith("Word counts are of the text at the time of the export.")
+        assert about_file()[1] == about_file(edited=False)[1]
+
+    def test_the_notes_of_a_file_follow_whether_the_text_was_edited(self):
+        plain = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
+
+        assert "as edited" not in " ".join(notes(plain))
+        assert "as edited in" in " ".join(notes(replace(plain, edited=True)))
 
     def test_the_texts_use_no_word_of_the_code(self):
         said = " ".join([*about_dialog(), *about_file()]).lower()
