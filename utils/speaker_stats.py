@@ -106,7 +106,7 @@ ABOUT = (
     "changes the word counts, but not the speaking time. "
     "Shares are shares of the sum of all speakers' speaking time.",
     "These figures are estimates worked out from the transcript, not from "
-    "the media itself and not from what actually happened. Mistakes in the "
+    "the media itself and not from what happened. Mistakes in the "
     "transcript, such as a paragraph with the wrong speaker, carry over into "
     "them. They describe the transcript, not anyone's behaviour.",
 )

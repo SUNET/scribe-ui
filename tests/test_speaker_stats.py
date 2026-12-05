@@ -629,7 +629,7 @@ class TestWriting:
 
         assert "not silence" not in said
         assert "estimates" in said
-        assert "not from the media itself and not from what actually happened" in said
+        assert "not from the media itself and not from what happened" in said
 
     def test_the_notes_say_what_was_not_timed(self):
         stats = speaker_statistics([Paragraph("A", "x y", 3.0, 3.0)])

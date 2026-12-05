@@ -209,7 +209,7 @@ class TestWhatItSays:
         assert "Shares are shares of the sum of all speakers' speaking time" in ABOUT[0]
         assert "overlap" not in " ".join(ABOUT).lower() and "same time" not in " ".join(ABOUT)
         assert "estimates worked out from the transcript" in ABOUT[1] and "carry over" in ABOUT[1]
-        assert "not from the media itself and not from what actually happened" in ABOUT[1]
+        assert "not from the media itself and not from what happened" in ABOUT[1]
         assert "not anyone's behaviour" in ABOUT[1]
 
     def test_the_usual_text_does_not_contradict_a_note_about_missing_word_timing(self):
