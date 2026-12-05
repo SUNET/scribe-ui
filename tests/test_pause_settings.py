@@ -75,6 +75,18 @@ class TestTheSettingsGroup:
     def test_it_says_where_the_figure_comes_from(self):
         assert "Calculated from the transcription's" in pause_group()
 
+    def test_the_note_does_not_set_the_width_of_the_menu(self):
+        # One long line, it was the widest thing in the menu: nearly twice
+        # the width of the rows, with the choices far from their labels. The
+        # note takes the width the rows give and wraps in it.
+        group = " ".join(pause_group().split())
+        css = pathlib.Path("utils/styles.py").read_text()
+        start = css.index(".editor-settings .editor-settings-note {")
+        rule = css[start : css.index("}", start)]
+
+        assert '"text-sm text-theme-muted " "editor-settings-note"' in group
+        assert "width: 0;" in rule and "min-width: 100%;" in rule
+
 
 class TestFineLevels:
     def test_the_note_is_always_there_and_says_what_the_export_says(self):

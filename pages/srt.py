@@ -1293,7 +1293,10 @@ def create() -> None:
                                         "Calculated from the transcription's "
                                         "timing, not measured in the audio. "
                                         "Pauses under a second are approximate."
-                                    ).classes("text-sm text-theme-muted")
+                                    ).classes(
+                                        "text-sm text-theme-muted "
+                                        "editor-settings-note"
+                                    )
 
                                     pause_status = ui.label().classes("sr-only")
                                     pause_status.props(

@@ -4605,6 +4605,15 @@ theme_styles = """
         min-height: 1.25rem;
         line-height: 1.25rem;
     }
+    /* A note under a group's rows: it takes the width the rows give the menu
+       and wraps in it. Without this its one long line was the widest thing in
+       the menu, which came out far wider than the rows it explains, with the
+       choices a long way from their labels. (Zero width, filled up to the
+       menu's by min-width, so it adds nothing to what the menu is sized by.) */
+    .editor-settings .editor-settings-note {
+        width: 0;
+        min-width: 100%;
+    }
     /* What a group is called: small and quiet, over the rows it names. */
     .editor-settings-title {
         font-size: 0.75rem;
