@@ -164,12 +164,12 @@ BASIS_MIXED = "mixed"
 BASIS_TEXT = {
     BASIS_WORDS: "",
     BASIS_PARAGRAPHS: (
-        "This transcript has no timing for single words, so speaking time is "
+        "This transcript has no word-level timestamps, so speaking time is "
         "taken from where each paragraph starts and ends, pauses inside it "
         "included."
     ),
     BASIS_MIXED: (
-        "For some paragraphs the transcript has no timing for single words. "
+        "For some paragraphs the transcript has no word-level timestamps. "
         "Their speaking time is taken from where the paragraph starts and "
         "ends."
     ),

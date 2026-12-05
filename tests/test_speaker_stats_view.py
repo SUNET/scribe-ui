@@ -257,14 +257,14 @@ class TestWhatItSays:
         stats = stats_of(Paragraph("A", "x", 0.0, 10.0), media=20.0)
 
         assert len(basis_notes(stats)) == 1
-        assert basis_notes(stats)[0].startswith("This transcript has no timing for single words")
+        assert basis_notes(stats)[0].startswith("This transcript has no word-level timestamps")
         assert "where each paragraph starts and ends, pauses inside it included" in basis_notes(stats)[0]
         assert "media has no timing" not in basis_notes(stats)[0]
 
     def test_some_paragraphs_with_and_some_without_word_timing_say_so_of_those(self):
         from utils.speaker_stats import BASIS_MIXED, BASIS_TEXT
 
-        assert BASIS_TEXT[BASIS_MIXED].startswith("For some paragraphs the transcript has no timing for single words.")
+        assert BASIS_TEXT[BASIS_MIXED].startswith("For some paragraphs the transcript has no word-level timestamps.")
         assert "Their speaking time is taken from where the paragraph starts and ends." in BASIS_TEXT[BASIS_MIXED]
 
     def test_paragraphs_with_no_timing_are_said_to_be_left_out(self):
