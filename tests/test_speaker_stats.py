@@ -649,7 +649,7 @@ class TestWriting:
         )
 
     def test_the_files_and_the_dialog_head_the_same_text_alike(self):
-        assert "\nAbout these figures\n" in statistics_text(self.stats())
+        assert "\nNotes\n" in statistics_text(self.stats())
         assert "How to read" not in statistics_text(self.stats())
 
     def test_the_text_says_what_it_is_and_holds_each_speaker(self):

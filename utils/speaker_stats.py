@@ -95,11 +95,11 @@ NO_SPEAKER_LABEL = "No speaker"
 
 NBSP = " "
 
-# The text under "About these figures", the same in the dialog and in every
+# The text under "Notes", the same in the dialog and in every
 # file: what a reader needs to read the figures, in the site's words. What
 # differs from one transcript to the next is in basis_notes().
 # The heading of both: the dialog's section and the files'.
-ABOUT_HEADING = "About these figures"
+ABOUT_HEADING = "Notes"
 
 ABOUT = (
     "Speaking time is taken from the timing of each word in the transcript. "

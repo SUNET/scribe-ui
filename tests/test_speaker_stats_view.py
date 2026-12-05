@@ -357,7 +357,7 @@ class TestOnThePage:
 
     def test_how_the_figures_are_worked_out_is_not_in_the_dialog(self):
         assert "<details" not in VIEW
-        assert ABOUT_HEADING == "About these figures"
+        assert ABOUT_HEADING == "Notes"
         assert SHARE_HEADING == "Each speaker's share of the speaking time"
 
     def test_the_dialog_is_wider_than_the_information_box(self):
