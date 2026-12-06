@@ -24,6 +24,8 @@ page is built in a handler that these tests cannot run, so it is read.
 import inspect
 import pathlib
 
+import pytest
+
 from utils.srt import SRTEditor
 
 
@@ -182,3 +184,28 @@ class TestTheSaveIsUntouched:
         added = source.index('["pause_before"]', start) if '["pause_before"]' in source[start:] else source.index('"pause_before"', start)
 
         assert added > start
+
+
+class TestWhenTheStatisticsBranchIsMergedToo:
+    def test_a_bulk_export_with_pauses_fetches_the_word_timings(self):
+        """
+        A pause is worked out from the words' times, inside a paragraph and
+        between two. In a bulk export the dialog only has the text of each file
+        until the word timings are fetched, which the speaker statistics branch
+        (#215) adds (fetch_word_timings). This branch does not contain it; the
+        day both are in the same tree, that fetch has to be asked for when
+        pauses are chosen. This test is skipped until then and fails if it is
+        forgotten.
+
+        The change: in exp() in utils/srt_export.py,
+            wants_pauses = bool(pause_incl is not None
+                                and pause_section.visible and pause_incl.value)
+        and "if is_bulk and (want_stats or wants_uncertain or wants_pauses):".
+        """
+
+        source = " ".join(pathlib.Path("utils/srt_export.py").read_text().split())
+        if "fetch_word_timings" not in source:
+            pytest.skip("the speaker statistics branch (#215) is not in this tree")
+
+        assert "wants_pauses = bool( pause_incl is not None and pause_section.visible and pause_incl.value )" in source
+        assert "if is_bulk and ( want_stats or wants_uncertain or wants_pauses ):" in source
