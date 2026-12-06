@@ -360,10 +360,22 @@ class TestOnThePage:
         assert ".speaker-stats-section {\n        gap: 0.5rem;" in STYLES
         assert ".speaker-stats-body {\n        gap: 2rem;" in STYLES
 
-    def test_the_cards_are_two_across_where_there_is_room(self):
+    def test_the_cards_are_three_across_where_the_body_has_room(self):
+        # The width of the body decides (a container query), in rem so that a
+        # larger text size gives way to one column sooner.
+        assert ".speaker-stats-body {\n        container-type: inline-size;" in STYLES
+        query = STYLES[STYLES.index("@container (min-width: 39rem) {") :][:200]
+
+        assert ".speaker-stats-body .stats-tiles {" in query
+        assert "grid-template-columns: repeat(3, minmax(0, 1fr));" in query
+
+    def test_otherwise_they_are_one_above_the_other_never_two_and_one(self):
         rule = STYLES[STYLES.index(".speaker-stats-body .stats-tiles {") :][:600]
         rule = rule[: rule.index("}")]
-        assert "grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));" in rule
+
+        assert "grid-template-columns: minmax(0, 1fr);" in rule
+        assert "auto-fit" not in rule
+        assert "repeat(2" not in STYLES[STYLES.index(".speaker-stats-body {") :][:1200]
 
     def test_the_cards_take_the_width_of_the_dialog_though_the_body_is_a_column(self):
         # The body is ui.column(), which is a flex column with align-items:
@@ -375,10 +387,12 @@ class TestOnThePage:
         rule = rule[: rule.index("}")]
         assert "width: 100%;" in rule
 
-    def test_a_third_card_never_fits_in_a_row_so_the_four_are_never_three_and_one(self):
-        # The dialog is at most 60rem across, less the card's 1rem padding on
-        # each side; three columns of 20rem and two gaps of 0.75rem need more.
-        assert 3 * 20 + 2 * 0.75 > 60 - 2
+    def test_three_columns_fit_at_the_width_they_are_asked_for(self):
+        # 12.5rem for a card and two gaps of 0.75rem: the query's 39rem
+        # leaves each of the three that, and the dialog (at most 60rem, less
+        # 1rem of padding each side) has the room.
+        assert (39 - 2 * 0.75) / 3 >= 12.5
+        assert 60 - 2 >= 39
 
     def test_reading_text_keeps_to_a_line_a_reader_can_follow_and_the_sentence_does_not_orphan_a_word(self):
         note = STYLES[STYLES.index(".speaker-stats-note {") :][:200]

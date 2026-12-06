@@ -1755,16 +1755,26 @@ theme_styles = """
         color: var(--color-text-secondary);
         max-width: 68ch;
     }
-    /* Two cards across where there is room and one where there is not,
-       never three and one over: a column is at least 20rem, and the dialog
-       is 60rem less its padding, so a third never fits. Each name and what
-       it says then take a line or two and the figures stand level. */
+    /* Three cards across where the body is wide enough for them, else one
+       above the other -- never two and one over (a lone card on the second
+       row looked unfinished). It is the width of the body that decides, not
+       the window's, so the dialog being narrower than 60rem is accounted
+       for; the length is in rem, so a larger text size gives way to one
+       column sooner. Three columns of 12.5rem and their gaps are 39rem. */
+    .speaker-stats-body {
+        container-type: inline-size;
+    }
     .speaker-stats-body .stats-tiles {
         /* The body is a column, and a column puts its children at the start
            and no wider than they need: left to that the list is as wide as
-           its longest line and there is room for one column only. */
+           its longest line and the columns have no room. */
         width: 100%;
-        grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+        grid-template-columns: minmax(0, 1fr);
+    }
+    @container (min-width: 39rem) {
+        .speaker-stats-body .stats-tiles {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
     }
     /* The table's headers may break between words (a number column is as
        wide as its figures, not its header); a row's name and every figure
