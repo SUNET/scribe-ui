@@ -27,6 +27,13 @@ from utils.common import get_auth_header
 from utils.settings import get_settings
 from utils.srt_comments import CommentsMixin
 from utils.srt_export import ExportMixin
+from utils.srt_pauses import (
+    DEFAULT_PAUSE_NOTATION,
+    DEFAULT_PAUSE_THRESHOLD,
+    PauseMixin,
+    clean_notation,
+    clean_threshold,
+)
 from utils.srt_render import RenderMixin, CHARACTER_LIMIT_EXCEEDED_COLOR
 from utils.srt_review import (
     AUTOSCROLL_KEY,
@@ -68,7 +75,9 @@ __all__ = [
 settings = get_settings()
 
 
-class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixin):
+class SRTEditor(
+    ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixin, PauseMixin
+):
     def __init__(self, uuid: str, srt_format: str, filename: str):
         """
         Initialize the SRT editor with empty captions and other properties.
@@ -163,6 +172,13 @@ class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixi
         # viewer would see rather than adding anything to read.
         self.show_subtitle_overlay = True
         self.review_sensitivity = DEFAULT_REVIEW_SENSITIVITY
+        # Pauses between paragraphs (#202): off until the reader asks, and
+        # then drawn from this many seconds. The level and the notation are
+        # kept while it is off so that turning it on again lands where the
+        # reader left it. Never part of the transcript or of a save.
+        self.show_pauses = False
+        self.pause_threshold = DEFAULT_PAUSE_THRESHOLD
+        self.pause_notation = DEFAULT_PAUSE_NOTATION
         self.flagged_count_element = None
 
         # Initialize undo/redo manager

@@ -48,6 +48,7 @@ from utils.quick_jump import (
     parse_jump,
 )
 from utils.settings import get_settings
+from utils.srt_pauses import format_pause, spoken_pause
 from utils.srt_review import EDIT_TOOLTIP, REVIEW_TOOLTIP
 
 settings = get_settings()
@@ -731,6 +732,22 @@ class TranscriptEditor:
 
         subtitles = self.editor.data_format == "srt"
 
+        # Pauses are for a transcription only (#202): a subtitle's gaps are
+        # its timing, which the strip under the video already shows. Worked
+        # out once for the whole set, from the captions as they are now.
+        pauses = (
+            self.editor.pauses(self.editor.pause_threshold)
+            if self.editor.show_pauses and not subtitles
+            else {}
+        )
+
+        # And inside a paragraph, between two of its words, at the same level.
+        within = (
+            self.editor.inline_pauses_all(self.editor.pause_threshold)
+            if self.editor.show_pauses and not subtitles
+            else {}
+        )
+
         blocks = []
 
         for caption in self.editor.captions:
@@ -740,7 +757,15 @@ class TranscriptEditor:
                 "start_label": format_time_label(caption.get_start_seconds()),
                 "end_label": format_time_label(caption.get_end_seconds()),
                 "runs": self.editor.review_runs(
-                    caption, per_word=self.editor.highlight_word
+                    caption,
+                    per_word=self.editor.highlight_word,
+                    pauses={
+                        word: {
+                            "label": format_pause(gap, self.editor.pause_notation),
+                            "spoken": spoken_pause(gap),
+                        }
+                        for word, gap in within.get(caption.index, {}).items()
+                    },
                 ),
                 "invalid": not caption.is_valid,
                 # Only warnings: marked amber, as the validation panel draws
@@ -751,6 +776,17 @@ class TranscriptEditor:
 
             if subtitles:
                 block["line_counts"] = self.editor.caption_line_counts(caption)
+
+            gap = pauses.get(caption.index)
+
+            if gap is not None:
+                # Text only: the component draws it with {{ }}, never as
+                # HTML. "spoken" is what a screen reader is given in place of
+                # the notation's brackets and full stop.
+                block["pause"] = {
+                    "label": format_pause(gap, self.editor.pause_notation),
+                    "spoken": spoken_pause(gap),
+                }
 
             blocks.append(block)
 
