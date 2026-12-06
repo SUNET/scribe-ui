@@ -643,3 +643,27 @@ class TestTheLengthOfARecording:
 
         assert stats.length_seconds == 9
         assert stats.length_basis == "transcript"
+
+
+class TestWhenThePauseBranchIsMergedToo:
+    def test_a_bulk_export_with_pauses_fetches_the_word_timings(self):
+        """
+        A pause is worked out from the words' times, inside a paragraph and
+        between two, so a bulk export that is asked for pauses must fetch them
+        like it does for the statistics and uncertain words. The pause controls
+        (pause_incl) come with the pause branch (#202), which this branch does
+        not contain; the day both are in the same tree, the fetch has to name
+        them. This test is skipped until then and fails if it is forgotten.
+
+        The change: in exp() in utils/srt_export.py,
+            wants_pauses = bool(pause_incl is not None
+                                and pause_section.visible and pause_incl.value)
+        and "if is_bulk and (want_stats or wants_uncertain or wants_pauses):".
+        """
+
+        flat = " ".join(SOURCE.split())
+        if "pause_incl" not in flat:
+            pytest.skip("the pause branch (#202) is not in this tree")
+
+        assert "wants_pauses = bool( pause_incl is not None and pause_section.visible and pause_incl.value )" in flat
+        assert "if is_bulk and ( want_stats or wants_uncertain or wants_pauses ):" in flat
