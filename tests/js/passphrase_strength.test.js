@@ -53,22 +53,27 @@ test("nothing typed is nothing said", () => {
 });
 
 test("under the minimum is too short, whatever it is", () => {
-  for (const text of ["a", "abc", "1234567", "Xk9#mQ2", "a b c"]) {
+  for (const text of ["a", "abc", "1234567", "Xk9#mQ2", "a b c", "kvarnhjulet"]) {
     assert.equal(reason(text), "short", text);
     assert.equal(level(text), "weak", text);
   }
 });
 
-test("the levels follow length: 8, 12 and 20 characters", () => {
-  // Plain letters that are in no list and make no pattern.
-  assert.equal(Strength.MIN_LENGTH, 8);
-  assert.equal(Strength.GOOD_LENGTH, 12);
+test("the levels follow length: 12, 16 and 20 characters", () => {
+  // Plain letters that are in no list and make no pattern. The lengths are
+  // those of a key wrapped with PBKDF2 at 2048 rounds: 12 is the least that is
+  // accepted, and "good" starts where a phrase of words is some 48 bits.
+  assert.equal(Strength.MIN_LENGTH, 12);
+  assert.equal(Strength.GOOD_LENGTH, 16);
   assert.equal(Strength.STRONG_LENGTH, 20);
 
-  assert.equal(level("kvarnhjul"), "weak"); // 9
-  assert.equal(level("kvarnhjulet"), "weak"); // 11
-  assert.equal(level("kvarnhjulets"), "good"); // 12
-  assert.equal(level("kvarnhjuletsvaxel"), "good"); // 17
+  assert.equal(level("kvarnhjul"), "weak"); // 9, too short to be accepted
+  assert.equal(reason("kvarnhjul"), "short");
+  assert.equal(reason("kvarnhjulet"), "short"); // 11
+  assert.equal(reason("kvarnhjulets"), "weak"); // 12
+  assert.equal(reason("kvarnhjuletsvax"), "weak"); // 15
+  assert.equal(level("kvarnhjuletsvaxe"), "good"); // 16
+  assert.equal(level("kvarnhjuletsvaxelhu"), "good"); // 19
   assert.equal(level("kvarnhjuletsvaxelhus"), "strong"); // 20
 });
 
@@ -90,8 +95,8 @@ test("a password manager's suggestion is strong", () => {
 test("a hyphen is a separator like a space, and a run of them is one", () => {
   assert.equal(level("abc-def-ghi-jkl"), level("abc def ghi jkl"));
   // Twenty characters of hyphen is not twenty characters of length.
-  assert.equal(evaluate("kvarn" + "-".repeat(30) + "hjul").reason, "weak");
-  assert.equal(level("kvarn" + "-".repeat(30) + "hjul"), level("kvarn hjul"));
+  assert.equal(evaluate("kvarn" + "-".repeat(30) + "hjulets").reason, "weak");
+  assert.equal(level("kvarn" + "-".repeat(30) + "hjulets"), level("kvarn hjulets"));
   assert.equal(evaluate("  kort  ").reason, "short");
 });
 
@@ -121,8 +126,22 @@ test("the common ones are too easy to guess, in any dress", () => {
     "losenord",
     "correct horse battery staple",
   ]) {
-    assert.equal(reason(text), "guessable", text);
+    // The short ones are refused for their length before they are judged.
+    assert.ok(["short", "guessable"].includes(reason(text)), text);
     assert.equal(level(text), "weak", text);
+  }
+
+  // From the minimum length up it is the guessing that is said.
+  for (const text of [
+    "Password123!",
+    "p4ssw0rd2024",
+    "Sunet Scribe 2026",
+    "sommar cykel bibliotek hav",
+    "sommar-cykel-bibliotek-hav",
+    "Lösenord1234!",
+    "correct horse battery staple",
+  ]) {
+    assert.equal(reason(text), "guessable", text);
   }
 });
 
@@ -140,6 +159,16 @@ test("patterns are too easy to guess", () => {
     "a-b-c-d-e-f-g-h-i-j",
     "1 2 3 4 5 6 7 8 9",
   ]) {
+    assert.ok(["short", "guessable"].includes(reason(text)), text);
+  }
+
+  for (const text of [
+    "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "abababababab",
+    "hav hav hav hav",
+    "abcdefghijklmn",
+    "a-b-c-d-e-f-g-h-i-j",
+  ]) {
     assert.equal(reason(text), "guessable", text);
   }
 });
@@ -147,14 +176,15 @@ test("patterns are too easy to guess", () => {
 test("saying the same thing again is not length", () => {
   // The repeats are left out when the length is counted (and the little
   // words, see below).
-  assert.equal(level("hav hav hav katt hund"), "good"); // as "hav katt hund": 13
-  assert.equal(level("Hav HAV hav katt hund"), "good"); // case does not make a new word
+  assert.equal(level("hav hav hav katt hund"), "weak"); // as "hav katt hund": 13
+  assert.equal(level("Hav HAV hav katt hund"), "weak"); // case does not make a new word
+  assert.equal(level("hav hav hav katt hund sjuk"), "good"); // as "hav katt hund sjuk": 18
   // The whole phrase said twice is the repeated-bit pattern.
   assert.equal(reason(phrase() + " " + phrase()), "guessable");
 
   // Mostly repeats is as easy as the pattern it makes.
   assert.equal(reason("hav hav hav kat"), "guessable");
-  assert.equal(reason("abc abc abc"), "guessable");
+  assert.equal(reason("abc abc abc abc"), "guessable");
 
   // A phrase that is long without them is as it was.
   assert.equal(level(phrase()), "strong");
@@ -163,8 +193,9 @@ test("saying the same thing again is not length", () => {
 test("a quote's own repeats do not make it strong, and punctuation does not hide it", () => {
   assert.equal(reason("to be or not to be"), "guessable");
   assert.equal(reason("To be, or not to be"), "guessable");
-  assert.equal(reason("Pass.word"), "guessable");
-  assert.equal(reason("P@ssw0rd!"), "guessable");
+  assert.ok(Strength.REFUSED.includes(reason("Pass.word")));
+  assert.ok(Strength.REFUSED.includes(reason("P@ssw0rd!")));
+  assert.equal(reason("Pass.word.1234"), "guessable");
   // More of the play is a sentence of little words: what is left is "question".
   assert.equal(level("to be or not to be that is the question"), "weak");
 });
@@ -177,7 +208,7 @@ test("a long phrase is not made weak by containing a common word", () => {
 
 test("the little words of a sentence are not length", () => {
   assert.equal(level("the cat sat on the mat"), "weak"); // "cat sat mat": 11
-  assert.equal(level("my password is a long sentence"), "good"); // "long sentence": 13
+  assert.equal(level("my password is a long sentence"), "weak"); // "long sentence": 13
   assert.equal(reason("och i att det som en"), "guessable");
   // Inside a string of mixed characters a letter is a letter.
   assert.equal(level("Zq7%wLm3Xv9#Rt2kJpbN"), "strong");
@@ -185,7 +216,8 @@ test("the little words of a sentence are not length", () => {
 
 test("a common word alone is judged as one, and so is one with a scrap added", () => {
   assert.equal(reason("sommar"), "short");
-  assert.equal(reason("sommarkvall"), "guessable"); // "sommar" and five letters
+  assert.equal(reason("sommarkvall"), "short"); // 11: under the minimum
+  assert.equal(reason("sommarkvallen"), "guessable"); // "sommar" and seven letters
 });
 
 test("universities, places and the term are not to be used", () => {
@@ -274,7 +306,7 @@ test("what is refused, and what is only advised", () => {
   assert.deepEqual(Strength.REFUSED, ["short", "guessable", "personal", "place"]);
 
   // A short phrase of real words is weak but allowed.
-  assert.equal(reason("kvarnhjul"), "weak");
+  assert.equal(reason("kvarnhjulets"), "weak");
   assert.ok(!Strength.REFUSED.includes("weak"));
 });
 
@@ -300,9 +332,9 @@ test("asked whether a passphrase may be set, it says why and nothing else", () =
 
 test("accents are looked through when comparing, not counted away", () => {
   // The å/ä/ö of a common word does not make it a new one...
-  assert.equal(reason("Hemligt1"), "guessable");
+  assert.equal(reason("Hemligt12345"), "guessable");
   // ...and they are characters like any other for length.
-  assert.equal(level("höstlövsbärså"), "good");
+  assert.equal(level("höstlövsbärsåkaka"), "good");
 });
 
 test("an emoji is one character, not two", () => {
@@ -542,7 +574,7 @@ test("it listens to typing and to arriving at the field, and to nothing else", (
 });
 
 test("asked after an unlock, it names the field and says why and nothing else", () => {
-  const field = { value: "kvarnhjul" };
+  const field = { value: "kvarnhjulets" };
   const doc = { querySelector: (selector) => (selector === ".unlock-passphrase" ? field : null) };
 
   assert.equal(Strength.judge(".unlock-passphrase", [], doc), "weak");

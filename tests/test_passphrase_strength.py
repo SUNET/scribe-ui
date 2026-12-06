@@ -120,16 +120,16 @@ class TestOnThePage:
     def test_the_minimum_is_the_one_the_script_knows(self):
         found = re.search(r"const MIN_LENGTH = (\d+);", SCRIPT)
 
-        assert found and int(found.group(1)) == module.MIN_LENGTH == 8
+        assert found and int(found.group(1)) == module.MIN_LENGTH == 12
 
     def test_the_page_uses_the_constant_and_not_a_number_of_its_own(self):
         dialog = setting_dialog()
 
         assert "{MIN_LENGTH}" in dialog
         assert ">= MIN_LENGTH" in dialog
-        assert ">= 8" not in dialog
-        assert "at least 8" not in dialog
-        assert "less than 8" not in dialog
+        assert ">= 12" not in dialog
+        assert "at least 12" not in dialog
+        assert "less than 12" not in dialog
 
     def test_the_first_field_is_marked_for_the_script_and_the_meter_follows_it(self):
         dialog = setting_dialog()

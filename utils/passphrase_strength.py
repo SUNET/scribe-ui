@@ -44,7 +44,7 @@ from nicegui import app, ui
 
 # The shortest passphrase that is accepted. Under it the meter says "Too
 # short" and the page does not set it.
-MIN_LENGTH = 8
+MIN_LENGTH = 12
 
 # What the meter says before anything is typed. The method, not an example:
 # an example phrase in the page is the one that gets used.

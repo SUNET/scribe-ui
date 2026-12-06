@@ -69,8 +69,14 @@
   // Under this a passphrase is not accepted at all (the page's own rule,
   // main.py); from there the level is advice -- except "too easy to guess",
   // which the page refuses as well.
-  const MIN_LENGTH = 8;
-  const GOOD_LENGTH = 12;
+  //
+  // The lengths are what the key is wrapped with (PKCS#8, PBKDF2 at 2048
+  // rounds: a graphics card tries millions of guesses a second). Counted in
+  // characters once the known words are gone, a phrase of ordinary words is
+  // worth about three bits a character: 12 is some 36 bits (hours for one
+  // card), 16 some 48, 20 some 60 (years even for a great many cards).
+  const MIN_LENGTH = 12;
+  const GOOD_LENGTH = 16;
   const STRONG_LENGTH = 20;
 
   // How long to wait after the last key before saying a level aloud.
