@@ -145,6 +145,16 @@ CHART_STYLES = """
     .chart-data tbody th {
         font-weight: 400;
     }
+    /* A row that sums up the others (the last): a heavier line over it, in
+       the text's colour, and bold; nothing under it, the line over is what
+       sets it apart. The wider of two collapsed borders wins, so this one
+       replaces the 1px line the row above it has. */
+    .chart-data tr.chart-total th,
+    .chart-data tr.chart-total td {
+        font-weight: 700;
+        border-top: 2px solid var(--color-text-primary);
+        border-bottom: none;
+    }
     .chart-data .chart-number {
         text-align: right;
         font-variant-numeric: tabular-nums;
@@ -318,6 +328,7 @@ def table_region(
     headers: Sequence[str],
     rows: Iterable[Sequence],
     numeric: Sequence[int] = (),
+    total_row: bool = False,
 ) -> str:
     """
     The numbers behind a chart as a table, in a region of its own, named by
@@ -328,13 +339,14 @@ def table_region(
 
     The first column heads each row (th scope=row): a date, a name. Columns
     whose index is in `numeric` are set right and in figures of one width,
-    so they line up. Everything is escaped: dates and names come from the
-    backend.
+    so they line up. `total_row` sets the last row apart as the one that sums
+    up the others (a heavier line over it, bold). Everything is escaped:
+    dates and names come from the backend.
     """
 
     name = html.escape(caption, quote=True)
 
-    return f'<div class="chart-scroll" role="region" tabindex="0" aria-label="{name}">{table_html(caption, headers, rows, numeric)}</div>'
+    return f'<div class="chart-scroll" role="region" tabindex="0" aria-label="{name}">{table_html(caption, headers, rows, numeric, total_row)}</div>'
 
 
 def table_html(
@@ -342,6 +354,7 @@ def table_html(
     headers: Sequence[str],
     rows: Iterable[Sequence],
     numeric: Sequence[int] = (),
+    total_row: bool = False,
 ) -> str:
     """
     The table of table_region() without its region: for a page that keeps
@@ -362,9 +375,16 @@ def table_html(
         f'<th scope="col"{number if at in numeric else ""}>{html.escape(name)}</th>'
         for at, name in enumerate(headers)
     )
+    rows = list(rows)
     body = "".join(
-        "<tr>" + "".join(cell(at, value) for at, value in enumerate(row)) + "</tr>"
-        for row in rows
+        (
+            '<tr class="chart-total">'
+            if total_row and at_row == len(rows) - 1
+            else "<tr>"
+        )
+        + "".join(cell(at, value) for at, value in enumerate(row))
+        + "</tr>"
+        for at_row, row in enumerate(rows)
     )
 
     return (

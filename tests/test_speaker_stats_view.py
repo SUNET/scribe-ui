@@ -82,12 +82,13 @@ def written(lines):
 
 class TestTheCards:
     def test_three_cards_in_a_fixed_order(self):
+        # The two that are about time first, side by side, then the count.
         stats = stats_of(Paragraph("A", "one two", 0.0, 10.0), Paragraph("B", "three", 10.0, 20.0), media=30.0)
 
         assert [name for name, _ in cards(stats)] == [
             "Speaking time",
-            "Turns",
             "Without transcribed speech",
+            "Turns",
         ]
 
     def test_what_is_in_the_sentence_and_the_table_is_not_a_card_as_well(self):
@@ -359,6 +360,22 @@ class TestOnThePage:
         assert VIEW.count("with section():") == 3
         assert ".speaker-stats-section {\n        gap: 0.5rem;" in STYLES
         assert ".speaker-stats-body {\n        gap: 2rem;" in STYLES
+
+    def test_the_last_row_of_the_table_is_set_apart_as_the_one_that_sums_up(self):
+        assert "total_row=True" in VIEW
+        markup = table_region(TABLE_CAPTION, TABLE_HEADERS, [["A"] + ["1"] * 9, ["All speakers"] + ["2"] * 9], numeric=range(1, 10), total_row=True)
+
+        assert markup.count('<tr class="chart-total">') == 1
+        assert markup.index('<tr class="chart-total"><th scope="row">All speakers</th>') > markup.index("<th scope=\"row\">A</th>")
+        rule = CHART_STYLES[CHART_STYLES.index(".chart-data tr.chart-total th,") :][:400]
+        assert "font-weight: 700;" in rule
+        assert "border-top: 2px solid var(--color-text-primary);" in rule
+        assert "border-bottom: none;" in rule
+
+    def test_a_table_without_the_option_is_as_it_was(self):
+        markup = table_region(TABLE_CAPTION, TABLE_HEADERS, [["A"] + ["1"] * 9], numeric=range(1, 10))
+
+        assert "chart-total" not in markup
 
     def test_the_cards_are_three_across_where_the_body_has_room(self):
         # The width of the body decides (a container query), in rem so that a

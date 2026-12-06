@@ -103,17 +103,17 @@ def cards(stats: Statistics) -> list:
             ],
         ),
         (
-            "Turns",
-            [
-                figure_line(integer(stats.turns)),
-                "A turn lasts until another speaker takes over",
-            ],
-        ),
-        (
             "Without transcribed speech",
             [
                 figure_line(clock(stats.no_speech_seconds)),
                 "Silence, music, noise or speech not in the transcript",
+            ],
+        ),
+        (
+            "Turns",
+            [
+                figure_line(integer(stats.turns)),
+                "A turn lasts until another speaker takes over",
             ],
         ),
     ]
@@ -171,6 +171,7 @@ def draw(stats: Statistics) -> None:
                 TABLE_HEADERS,
                 table_rows(stats),
                 numeric=range(1, len(TABLE_HEADERS)),
+                total_row=True,
             )
             + "</div>",
             sanitize=False,
