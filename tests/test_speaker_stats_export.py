@@ -112,7 +112,11 @@ class TestTheNote:
     def test_a_bulk_export_says_what_it_rests_on(self):
         note = statistics_note("txt", True, "talk")
 
-        assert "paragraph's start and end times" in note and "the file says so" in note
+        assert "lengths of the recordings are not known" in note
+        assert "end of the last paragraph" in note and "each file says so" in note
+        # Speaking time is the same as for one file: the word timings are
+        # fetched for each file, so it is not said to come from paragraphs.
+        assert "paragraph's start and end times" not in note
 
     def test_a_bulk_export_does_not_name_one_file(self):
         assert "talk" not in statistics_note("json", True, "talk")
@@ -559,6 +563,20 @@ class TestTheDialog:
         assert 'out += "\\n\\n(" + statistics_note(' not in SOURCE
         assert SOURCE.count("statistics_note(") == 2
         assert 'stats_incl.on("update:model-value", lambda: upd_prev())' not in SOURCE
+
+    def test_a_bulk_export_fetches_the_word_timings_of_each_file(self):
+        # Without them the speaking time of a file came from its paragraphs
+        # and differed from the same file's own export (and the pauses and the
+        # uncertain words were missing). The editor page asks the same way.
+        common = pathlib.Path("utils/common.py").read_text()
+        flat = " ".join(common.split())
+
+        assert "editor.load_words(await fetch_word_timings(uuid))" in flat
+        assert '/api/v1/transcriber/{uuid}/words' in common
+        # Optional, with a time limit, as the page does it: a job without
+        # word timings or an unreadable answer does not stop the export.
+        assert "httpx.AsyncClient(timeout=30)" in flat
+        assert "except (httpx.HTTPError, ValueError, AttributeError): return None" in flat
 
     def test_nothing_is_sent_anywhere_new(self):
         block = SOURCE[SOURCE.index("def statistics_note") : SOURCE.index("def download_originals")]

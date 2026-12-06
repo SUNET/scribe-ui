@@ -2234,6 +2234,25 @@ def table_bulk_export(table: ui.table) -> None:
 
     progress_dialog.open()
 
+    async def fetch_word_timings(uuid: str):
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.request(
+                    "GET",
+                    f"{settings.API_URL}/api/v1/transcriber/{uuid}/words",
+                    headers=get_auth_header(),
+                    json={
+                        "encryption_password": storage_decrypt(
+                            app.storage.user.get("encryption_password"),
+                        )
+                    },
+                )
+                response.raise_for_status()
+
+            return response.json().get("result")
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+
     async def fetch_and_show():
         # Imported here rather than at module scope: utils.srt imports back
         # into this module, and importing utils.srt first would otherwise hit
@@ -2270,6 +2289,15 @@ def table_bulk_export(table: ui.table) -> None:
                     editor.parse_srt(data["result"])
                 else:
                     editor.parse_txt(data["result"])
+
+                # The word timings, as the editor page asks for them: they
+                # are what a speaker's speaking time, the pauses and the
+                # uncertain words are worked out from, so an export of
+                # several files gives the figures one file's export gives.
+                # Optional, as there: a job without them, or an answer that
+                # cannot be read, leaves the file without word timings (and
+                # the file says so) and does not stop the export.
+                editor.load_words(await fetch_word_timings(uuid))
                 editors.append((filename, editor))
             except httpx.HTTPError as e:
                 progress_dialog.close()

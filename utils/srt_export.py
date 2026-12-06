@@ -386,8 +386,9 @@ def statistics_note(fmt: str, bulk: bool, stem: str) -> str:
 
     if bulk:
         note += (
-            " Speaking time is worked out from each paragraph's start and "
-            "end times, and the file says so."
+            " The lengths of the recordings are not known here, so time "
+            "without speech is counted to the end of the last paragraph, "
+            "and each file says so."
         )
 
     return note
