@@ -294,6 +294,30 @@ def speaker_label(speaker: Optional[str]) -> str:
     return NO_SPEAKER_LABEL if speaker is None else speaker
 
 
+def job_media_seconds(job) -> Optional[float]:
+    """
+    How long the recording is, in seconds, as the backend has it for a job
+    (`transcribed_seconds`: the whole playing time, which is what is charged
+    for), or None where there is no usable figure -- a job from before it was
+    kept, a zero, or anything that is not a positive, finite number. A bulk
+    export has no player to ask, as the editor page does. The figure is from
+    the backend, so it is checked like the word payload is.
+    """
+
+    try:
+        seconds = job.get("transcribed_seconds")
+    except AttributeError:
+        return None
+
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        return None
+
+    if not math.isfinite(seconds) or seconds <= 0:
+        return None
+
+    return float(seconds)
+
+
 def _interval(start, end) -> Optional[Interval]:
     """
     A usable stretch of time, or None: both ends numbers, finite, and the

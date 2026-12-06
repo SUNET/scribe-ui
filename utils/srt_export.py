@@ -384,13 +384,6 @@ def statistics_note(fmt: str, bulk: bool, stem: str) -> str:
             "downloaded with the export in a ZIP file."
         )
 
-    if bulk:
-        note += (
-            " The lengths of the recordings are not known here, so time "
-            "without speech is counted to the end of the last paragraph, "
-            "and each file says so."
-        )
-
     return note
 
 
@@ -773,7 +766,9 @@ class ExportMixin:
         """
         Whether uncertain words can be marked in the export: some
         transcription in it has the scores the editor flags them by. A bulk
-        export fetches no word data, so there it is not offered.
+        export has no word data until it is fetched, which the dialog does
+        only when uncertain words (or the statistics) are chosen, so it
+        offers the choice for any transcriptions and does not use this.
         """
 
         return any(
@@ -1380,9 +1375,17 @@ class ExportMixin:
                                     .classes("w-full")
                                     .props("outlined dense")
                                 )
+                                # In a bulk export the scores are not known
+                                # until the word data is fetched, which is
+                                # done only if this is chosen (see exp), so
+                                # it is offered for any transcriptions.
                                 rtf_uncertain.set_visibility(
                                     self.rtf_uncertain_available(
                                         [editor for _, editor in bulk_editors or []]
+                                    )
+                                    or any(
+                                        editor.data_format != "srt"
+                                        for _, editor in bulk_editors or []
                                     )
                                 )
                                 ui.separator()
@@ -1843,6 +1846,10 @@ class ExportMixin:
                             "outline color=black"
                         )
 
+                        # The files whose word timings were asked for already,
+                        # so a second click does not ask again.
+                        words_asked: set = set()
+
                         async def exp(to_drive: bool = False):
                             try:
 
@@ -1886,6 +1893,53 @@ class ExportMixin:
                                     and stats_section.visible
                                     and stats_incl.value
                                 )
+
+                                # What a bulk export has not got: the word
+                                # timings of its files. Fetched here, and only
+                                # if what is chosen needs them -- the speaker
+                                # statistics (speaking time is worked out from
+                                # the words, as in one file's export) or
+                                # uncertain words -- and never for the sake of
+                                # having them.
+                                wants_uncertain = bool(
+                                    fmt.value == "rtf"
+                                    and rtf_uncertain.visible
+                                    and rtf_uncertain.value != "off"
+                                )
+
+                                if is_bulk and (want_stats or wants_uncertain):
+                                    from utils.common import fetch_word_timings
+
+                                    pending = [
+                                        beditor
+                                        for _, beditor in bulk_editors
+                                        if beditor.data_format != "srt"
+                                        and id(beditor) not in words_asked
+                                    ]
+
+                                    if pending:
+                                        ui.notify(
+                                            "Fetching word timings for the export.",
+                                            type="info",
+                                            timeout=3000,
+                                        )
+
+                                    for beditor in pending:
+                                        words_asked.add(id(beditor))
+                                        beditor.load_words(
+                                            await fetch_word_timings(beditor.uuid)
+                                        )
+
+                                    if wants_uncertain and not any(
+                                        beditor.has_confidence
+                                        for _, beditor in bulk_editors
+                                        if beditor.data_format != "srt"
+                                    ):
+                                        ui.notify(
+                                            "None of the files has word scores, "
+                                            "so no uncertain words are marked.",
+                                            type="warning",
+                                        )
 
                                 def export_one(editor):
                                     """

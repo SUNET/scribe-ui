@@ -25,6 +25,7 @@ from nicegui import background_tasks, ui, app
 from starlette.formparsers import MultiPartParser
 from typing import Callable, Optional
 from utils.settings import get_settings
+from utils.speaker_stats import job_media_seconds
 from utils.cookies import acknowledge_cookie_notice, is_cookie_notice_acknowledged
 from utils.token import (
     get_auth_header,
@@ -1245,6 +1246,11 @@ async def jobs_get() -> list | None:
             # Made by the recorder: the backend keeps its original, which
             # My files marks and offers for download.
             "is_recording": bool(job.get("has_original")),
+            # The recording's whole playing time, which is what is charged
+            # for. Not shown; a bulk export of the speaker statistics takes
+            # the length of each recording from it (the editor page asks its
+            # player).
+            "transcribed_seconds": job.get("transcribed_seconds"),
         }
 
         jobs.append(job_data)
@@ -2164,6 +2170,35 @@ async def __delete_files(table: ui.table, dialog: ui.dialog) -> None:
             timeout=None, close_button="Close")
 
 
+async def fetch_word_timings(uuid: str):
+    """
+    The word timings of a job, as the editor page asks the backend for them,
+    or None: they are optional, so a job without them, an answer that cannot
+    be read or a backend that does not answer leaves the file without word
+    timings and does not stop what is being done. Asked only where something
+    chosen needs them (a bulk export of the speaker statistics, or of uncertain
+    words), never for the sake of having them.
+    """
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.request(
+                "GET",
+                f"{settings.API_URL}/api/v1/transcriber/{uuid}/words",
+                headers=get_auth_header(),
+                json={
+                    "encryption_password": storage_decrypt(
+                        app.storage.user.get("encryption_password"),
+                    )
+                },
+            )
+            response.raise_for_status()
+
+        return response.json().get("result")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
 def table_bulk_export(table: ui.table) -> None:
     """
     Handle bulk export of selected completed jobs as a zip file.
@@ -2234,25 +2269,6 @@ def table_bulk_export(table: ui.table) -> None:
 
     progress_dialog.open()
 
-    async def fetch_word_timings(uuid: str):
-        try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                response = await client.request(
-                    "GET",
-                    f"{settings.API_URL}/api/v1/transcriber/{uuid}/words",
-                    headers=get_auth_header(),
-                    json={
-                        "encryption_password": storage_decrypt(
-                            app.storage.user.get("encryption_password"),
-                        )
-                    },
-                )
-                response.raise_for_status()
-
-            return response.json().get("result")
-        except (httpx.HTTPError, ValueError, AttributeError):
-            return None
-
     async def fetch_and_show():
         # Imported here rather than at module scope: utils.srt imports back
         # into this module, and importing utils.srt first would otherwise hit
@@ -2290,14 +2306,13 @@ def table_bulk_export(table: ui.table) -> None:
                 else:
                     editor.parse_txt(data["result"])
 
-                # The word timings, as the editor page asks for them: they
-                # are what a speaker's speaking time, the pauses and the
-                # uncertain words are worked out from, so an export of
-                # several files gives the figures one file's export gives.
-                # Optional, as there: a job without them, or an answer that
-                # cannot be read, leaves the file without word timings (and
-                # the file says so) and does not stop the export.
-                editor.load_words(await fetch_word_timings(uuid))
+                # How long the recording is: the editor page asks its player,
+                # which a bulk export has none of, so the job's own figure.
+                # None where it is not usable, and the statistics then count
+                # to the end of the last paragraph and say so. No word
+                # timings are fetched here: the export dialog asks for them
+                # only when what is chosen needs them (fetch_word_timings).
+                editor.media_seconds = job_media_seconds(row)
                 editors.append((filename, editor))
             except httpx.HTTPError as e:
                 progress_dialog.close()

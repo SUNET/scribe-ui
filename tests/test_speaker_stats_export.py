@@ -34,6 +34,7 @@ from utils.speaker_stats import (
     ABOUT_HEADING,
     TABLE_HEADERS,
     editor_statistics,
+    job_media_seconds,
     notes,
     statistics_text,
     statistics_title,
@@ -109,14 +110,14 @@ class TestTheNote:
 
         assert "talk.speaker-statistics.csv" in note and "ZIP" in note
 
-    def test_a_bulk_export_says_what_it_rests_on(self):
+    def test_a_bulk_export_says_nothing_of_how_it_is_worked_out(self):
+        # It fetches each file's word timings and the length of each
+        # recording, so there is nothing to say that is not so for one file;
+        # where a job has no timings or no length, its file says so.
         note = statistics_note("txt", True, "talk")
 
-        assert "lengths of the recordings are not known" in note
-        assert "end of the last paragraph" in note and "each file says so" in note
-        # Speaking time is the same as for one file: the word timings are
-        # fetched for each file, so it is not said to come from paragraphs.
-        assert "paragraph's start and end times" not in note
+        assert note == statistics_note("txt", False, "talk")
+        assert "paragraph" not in note and "lengths" not in note
 
     def test_a_bulk_export_does_not_name_one_file(self):
         assert "talk" not in statistics_note("json", True, "talk")
@@ -564,21 +565,81 @@ class TestTheDialog:
         assert SOURCE.count("statistics_note(") == 2
         assert 'stats_incl.on("update:model-value", lambda: upd_prev())' not in SOURCE
 
-    def test_a_bulk_export_fetches_the_word_timings_of_each_file(self):
-        # Without them the speaking time of a file came from its paragraphs
-        # and differed from the same file's own export (and the pauses and the
-        # uncertain words were missing). The editor page asks the same way.
+    def test_a_bulk_export_fetches_no_word_timings_unless_they_are_needed(self):
+        # Nothing is fetched for the sake of having it: opening the bulk
+        # export asks for the text of each file as before, and the word
+        # timings only when the speaker statistics or uncertain words are
+        # chosen (and only once for each file).
         common = pathlib.Path("utils/common.py").read_text()
-        flat = " ".join(common.split())
+        flat = " ".join(SOURCE.split())
 
-        assert "editor.load_words(await fetch_word_timings(uuid))" in flat
-        assert '/api/v1/transcriber/{uuid}/words' in common
-        # Optional, with a time limit, as the page does it: a job without
-        # word timings or an unreadable answer does not stop the export.
+        assert "fetch_word_timings(" not in common[common.index("async def fetch_and_show"):]
+        assert "load_words(" not in common[common.index("async def fetch_and_show"):]
+        assert "if is_bulk and (want_stats or wants_uncertain):" in flat
+        assert "id(beditor) not in words_asked" in flat
+        assert "words_asked.add(id(beditor))" in flat
+        assert 'fmt.value == "rtf" and rtf_uncertain.visible and rtf_uncertain.value != "off"' in flat
+
+    def test_the_fetch_is_optional_and_has_a_time_limit(self):
+        # As the editor page does it: a job without word timings, or an answer
+        # that cannot be read, does not stop the export.
+        flat = " ".join(pathlib.Path("utils/common.py").read_text().split())
+
+        assert "async def fetch_word_timings(uuid: str):" in flat
+        assert '/api/v1/transcriber/{uuid}/words' in flat
         assert "httpx.AsyncClient(timeout=30)" in flat
         assert "except (httpx.HTTPError, ValueError, AttributeError): return None" in flat
+
+    def test_uncertain_words_are_offered_in_a_bulk_export_of_transcriptions(self):
+        flat = " ".join(SOURCE.split())
+
+        assert 'editor.data_format != "srt" for _, editor in bulk_editors or []' in flat
+
+    def test_no_scores_in_any_file_is_said(self):
+        assert "None of the files has word scores" in SOURCE
+
+    def test_a_bulk_export_takes_the_length_of_each_recording_from_its_job(self):
+        common = " ".join(pathlib.Path("utils/common.py").read_text().split())
+
+        assert "editor.media_seconds = job_media_seconds(row)" in common
+        assert '"transcribed_seconds": job.get("transcribed_seconds")' in common
 
     def test_nothing_is_sent_anywhere_new(self):
         block = SOURCE[SOURCE.index("def statistics_note") : SOURCE.index("def download_originals")]
 
         assert "httpx" not in block and "requests" not in block
+
+
+class TestTheLengthOfARecording:
+    @pytest.mark.parametrize("seconds, expected", [(40, 40.0), (40.5, 40.5), (1, 1.0)])
+    def test_a_positive_number_is_the_length(self, seconds, expected):
+        assert job_media_seconds({"transcribed_seconds": seconds}) == expected
+
+    @pytest.mark.parametrize(
+        "value",
+        [None, 0, -1, -0.5, True, False, "40", "inf", float("inf"), float("nan"), [40], {}],
+    )
+    def test_anything_else_is_no_length(self, value):
+        assert job_media_seconds({"transcribed_seconds": value}) is None
+
+    @pytest.mark.parametrize("job", [{}, None, "job", 5])
+    def test_a_job_that_is_not_one_is_no_length(self, job):
+        assert job_media_seconds(job) is None
+
+    def test_the_length_is_the_statistics_when_it_is_longer_than_the_text(self):
+        editor = make_editor()
+        editor.media_seconds = job_media_seconds({"transcribed_seconds": 40})
+
+        stats = editor_statistics(editor)
+
+        assert stats.length_seconds == 40
+        assert stats.length_basis == "media"
+
+    def test_without_one_the_statistics_count_to_the_last_paragraph(self):
+        editor = make_editor()
+        editor.media_seconds = job_media_seconds({"transcribed_seconds": 0})
+
+        stats = editor_statistics(editor)
+
+        assert stats.length_seconds == 9
+        assert stats.length_basis == "transcript"
