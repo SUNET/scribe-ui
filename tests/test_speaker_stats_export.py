@@ -575,7 +575,10 @@ class TestTheDialog:
 
         assert "fetch_word_timings(" not in common[common.index("async def fetch_and_show"):]
         assert "load_words(" not in common[common.index("async def fetch_and_show"):]
-        assert "if is_bulk and (want_stats or wants_uncertain):" in flat
+        assert (
+            "if is_bulk and ( want_stats or wants_uncertain or wants_pauses ):" in flat
+        )
+        assert "wants_pauses = bool( pause_incl is not None and pause_section.visible and pause_incl.value )" in flat
         assert "id(beditor) not in words_asked" in flat
         assert "words_asked.add(id(beditor))" in flat
         assert 'fmt.value == "rtf" and rtf_uncertain.visible and rtf_uncertain.value != "off"' in flat

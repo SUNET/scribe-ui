@@ -2084,16 +2084,25 @@ class ExportMixin:
                                 # timings of its files. Fetched here, and only
                                 # if what is chosen needs them -- the speaker
                                 # statistics (speaking time is worked out from
-                                # the words, as in one file's export) or
-                                # uncertain words -- and never for the sake of
-                                # having them.
+                                # the words, as in one file's export),
+                                # uncertain words or pauses (a pause is worked
+                                # out from the words' times, inside a paragraph
+                                # and between two, as in the editor) -- and
+                                # never for the sake of having them.
+                                wants_pauses = bool(
+                                    pause_incl is not None
+                                    and pause_section.visible
+                                    and pause_incl.value
+                                )
                                 wants_uncertain = bool(
                                     fmt.value == "rtf"
                                     and rtf_uncertain.visible
                                     and rtf_uncertain.value != "off"
                                 )
 
-                                if is_bulk and (want_stats or wants_uncertain):
+                                if is_bulk and (
+                                    want_stats or wants_uncertain or wants_pauses
+                                ):
                                     from utils.common import fetch_word_timings
 
                                     pending = [
