@@ -361,6 +361,17 @@ class TestOnThePage:
         assert ".speaker-stats-section {\n        gap: 0.5rem;" in STYLES
         assert ".speaker-stats-body {\n        gap: 2rem;" in STYLES
 
+    def test_the_table_sits_as_close_under_its_heading_as_the_bars_and_the_notes(self):
+        # Measured in the running dialog: from the heading's text to the first
+        # text of what follows, 12 px for the bars and 13 for the notes, and
+        # 17 for the table with its own 0.5rem margin and the header cells'
+        # 0.25rem of padding on top.
+        table = STYLES[STYLES.index(".speaker-stats-body .chart-data table {") :][:80]
+        head = STYLES[STYLES.index(".speaker-stats-body .chart-data thead th {") :][:80]
+
+        assert "margin-top: 0;" in table
+        assert "padding-top: 0;" in head
+
     def test_the_last_row_of_the_table_is_set_apart_as_the_one_that_sums_up(self):
         assert "total_row=True" in VIEW
         markup = table_region(TABLE_CAPTION, TABLE_HEADERS, [["A"] + ["1"] * 9, ["All speakers"] + ["2"] * 9], numeric=range(1, 10), total_row=True)

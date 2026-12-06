@@ -1729,6 +1729,18 @@ theme_styles = """
         gap: 0.5rem;
         min-width: 0;
     }
+    /* The table brings a top margin of its own (the other tables' charts
+       want it) and its header cells a top padding: under a heading that
+       made it a third further from the heading's text than the bars and the
+       notes are. The heading and what it is about sit as close here as in
+       the other two sections; the header's text is bottom-aligned, so the
+       padding above it is only space. */
+    .speaker-stats-body .chart-data table {
+        margin-top: 0;
+    }
+    .speaker-stats-body .chart-data thead th {
+        padding-top: 0;
+    }
     .speaker-stats-heading {
         font-size: 1.125rem;
         font-weight: 600;
