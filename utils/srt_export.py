@@ -1771,14 +1771,12 @@ class ExportMixin:
                             if len(self.captions) > 5:
                                 out += f"\n\n... {len(self.captions)-5} more captions"
 
-                            if (
-                                stats_incl is not None
-                                and stats_incl.value
-                                and fmt.value in STATISTICS_FORMATS
-                            ):
-                                out += "\n\n(" + statistics_note(
-                                    fmt.value, is_bulk, Path(filename).stem
-                                ) + ")"
+                            # The preview says nothing of the speaker statistics:
+                            # it showed a line in brackets ("Added at the end of the
+                            # document.", or that a CSV file goes with the export)
+                            # that told the reader nothing the checkbox's own note
+                            # does not, and not what the statistics are. What the
+                            # option does is said under its checkbox, and only there.
 
                             import html
 
@@ -1822,10 +1820,6 @@ class ExportMixin:
                     # RTF controls
                     rtf_spk_incl.on("update:model-value", lambda: upd_prev())
                     rtf_idx_incl.on("update:model-value", lambda: upd_prev())
-
-                    # Speaker statistics
-                    if stats_incl is not None:
-                        stats_incl.on("update:model-value", lambda: upd_prev())
 
                     upd_prev()
 

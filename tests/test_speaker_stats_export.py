@@ -551,9 +551,14 @@ class TestTheDialog:
         assert "seen_names[beside[0]] = 0" in SOURCE
         assert "set(seen_names) | {n for n, _ in files}" in SOURCE
 
-    def test_the_preview_says_what_will_be_added(self):
-        assert "stats_incl.on(\"update:model-value\", lambda: upd_prev())" in SOURCE
-        assert 'out += "\\n\\n(" + statistics_note(' in SOURCE
+    def test_the_preview_says_nothing_of_the_statistics(self):
+        # It once ended with a line in brackets ("Added at the end of the
+        # document.", or that a CSV file goes with the export). The note
+        # under the checkbox says what the option does, and only that does.
+        assert "statistics_note(" in SOURCE
+        assert 'out += "\\n\\n(" + statistics_note(' not in SOURCE
+        assert SOURCE.count("statistics_note(") == 2
+        assert 'stats_incl.on("update:model-value", lambda: upd_prev())' not in SOURCE
 
     def test_nothing_is_sent_anywhere_new(self):
         block = SOURCE[SOURCE.index("def statistics_note") : SOURCE.index("def download_originals")]
