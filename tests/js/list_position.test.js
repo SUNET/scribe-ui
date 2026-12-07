@@ -199,8 +199,8 @@ function tab({ stored, navigation = "navigate", armed = false, pathname = "/admi
     sandbox, storage, area, alpha, beta, a1, b1, rootClasses, clicks, focused,
     get observer() { return observer; },
     saved: () => JSON.parse(storage.get(KEY) || "null"),
-    click(target) {
-      listeners.click({ target });
+    click(target, detail = 1) {
+      listeners.click({ target, detail });
     },
     arm() {
       sandbox.window.scribeListPosition.arm("/admin");
@@ -229,7 +229,7 @@ test("leaving from a card's button remembers the card, where it stood and the gr
   t.area.scrollTop = 150;
   t.click(t.b1.edit);
 
-  assert.deepEqual(t.saved(), { item: "b1", action: "edit", top: 350, open: ["Alpha"], armed: 0 });
+  assert.deepEqual(t.saved(), { item: "b1", action: "edit", top: 350, open: ["Alpha"], keyboard: false, armed: 0 });
 });
 
 test("a click anywhere else remembers nothing", () => {
@@ -242,7 +242,7 @@ test("a click anywhere else remembers nothing", () => {
 
 test("the browser's Back puts the groups and the card back, and keeps what it remembered", () => {
   // Left with Alpha open and Beta's card 250 from the top of the screen.
-  const t = tab({ stored: { item: "b1", action: "statistics", top: 250, open: ["Alpha"], armed: 0 }, navigation: "back_forward" });
+  const t = tab({ stored: { item: "b1", action: "statistics", top: 250, open: ["Alpha"], keyboard: true, armed: 0 }, navigation: "back_forward" });
 
   assert.ok(t.rootClasses.has("scribe-restoring"), "hidden until it is put back");
 
@@ -257,6 +257,26 @@ test("the browser's Back puts the groups and the card back, and keeps what it re
   assert.equal(t.focused[0].el, t.b1.stats);
   assert.equal(JSON.stringify(t.focused[0].options), JSON.stringify({ preventScroll: true }));
   assert.ok(t.saved(), "Back can be pressed again");
+});
+
+test("a reader who left with a pointer does not get a button that looks pressed", () => {
+  const t = tab({ stored: { item: "b1", action: "statistics", top: 250, open: [], keyboard: false, armed: 0 }, navigation: "back_forward" });
+  t.arrive();
+  t.settle();
+
+  assert.equal(t.b1.c.getBoundingClientRect().top, 250);
+  assert.equal(t.focused.length, 0);
+});
+
+test("pressing Enter or Space on a button is a click with a count of 0, and is remembered as the keyboard", () => {
+  const t = tab();
+  t.click(t.b1.edit, 0);
+
+  assert.equal(t.saved().keyboard, true);
+
+  t.click(t.b1.edit, 1);
+
+  assert.equal(t.saved().keyboard, false);
 });
 
 test("a group that was already open is not clicked shut", () => {

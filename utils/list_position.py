@@ -27,7 +27,9 @@ This remembers, for the tab only (sessionStorage, never the server), which
 folded groups were open and where the card the reader left from stood on the
 screen, and puts both back when they return: the groups open again, and the
 list scrolled so that the card is on the same line of the screen as when they
-left. The page then looks as it did, with nothing moving.
+left. The page then looks as it did, with nothing moving. A reader who left
+with the keyboard also gets focus back on the button they used; one who left
+with a pointer does not (the button would only look pressed).
 
 It is the browser that knows all of this, so it is a script and not Python:
 the page is built before anything is known about the tab. The pages only mark
@@ -180,6 +182,9 @@ html.scribe-restoring [data-list-group] * {
             action: leaves.getAttribute("data-list-leaves"),
             top: item.getBoundingClientRect().top,
             open: open,
+            // A click with a pointer has a count of 1 or more; Enter and
+            // Space on a button (and a screen reader's activation) have 0.
+            keyboard: event.detail === 0,
             armed: 0,
         });
     }, true);
@@ -260,8 +265,9 @@ html.scribe-restoring [data-list-group] * {
             }
         }
 
-        // The reader pressed it to go; focus is where they were.
-        if (button) {
+        // Focus is where a keyboard reader was; for one with a pointer the
+        // button would only look pressed.
+        if (button && saved.keyboard === true) {
             button.focus({ preventScroll: true });
         }
     }

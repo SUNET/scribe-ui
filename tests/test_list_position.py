@@ -80,6 +80,10 @@ class TestTheScript:
         assert "transition: none" in LIST_POSITION_SCRIPT
         assert "root.classList.remove(\"scribe-restoring\")" in LIST_POSITION_SCRIPT
 
+    def test_focus_comes_back_only_for_a_reader_who_left_with_the_keyboard(self):
+        assert "keyboard: event.detail === 0" in LIST_POSITION_SCRIPT
+        assert "saved.keyboard === true" in LIST_POSITION_SCRIPT
+
     def test_it_scrolls_without_animation(self):
         assert 'behavior: "instant"' in LIST_POSITION_SCRIPT
         assert "smooth" not in LIST_POSITION_SCRIPT
