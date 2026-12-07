@@ -38,6 +38,7 @@ from utils.token import (
 )
 from utils.customer import Customer
 from utils.group import TOGGLE_SCRIPT
+from utils.list_position import LIST_POSITION_SCRIPT, back_to_list
 from pages.admin.shared import _get_valid_realms
 
 settings = get_settings()
@@ -290,6 +291,8 @@ async def edit_customer(customer_id: str) -> None:
         return
 
     ui.add_head_html(default_styles)
+    # Cancel and a Save that worked go back to the list as it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     try:
         res = httpx.get(
@@ -330,7 +333,7 @@ async def edit_customer(customer_id: str) -> None:
                 "color=black flat no-wrap"
             ).on("click", lambda: do_save())
             ui.button("Cancel").classes("delete-style").props("color=black flat").on(
-                "click", lambda: ui.navigate.to("/admin/customers")
+                "click", lambda: back_to_list("/admin/customers")
             )
 
     def section(title: str):
@@ -484,7 +487,7 @@ async def edit_customer(customer_id: str) -> None:
                 close_button="Close",
             )
         else:
-            ui.navigate.to("/admin/customers")
+            back_to_list("/admin/customers")
 
 
 @ui.page("/admin/customers")
@@ -557,6 +560,8 @@ async def customers() -> None:
 
     # No height of its own: the page scrolls, as any other page does.
     ui.add_head_html(TOGGLE_SCRIPT)
+    # Back from a customer's Edit, the list is where it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     with ui.element("div").classes("customers-list"):
         customers_list = sorted(
