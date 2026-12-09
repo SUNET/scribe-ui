@@ -3445,3 +3445,42 @@ class TestWhereTheCaretIs:
         )
 
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+class TestTheColonAfterTheSpeaker:
+    """
+    The colon after a speaker's name in a transcription is a separator, not
+    part of the name (F-88, 1.4.3): it is drawn in the quiet border colour,
+    which is below 4.5:1 in both themes, and a screen reader does not need
+    it, since the speaker button already says who is speaking.
+    """
+
+    def template(self) -> str:
+        import pathlib
+
+        return pathlib.Path("utils/transcript_editor.js").read_text()
+
+    def colon(self) -> str:
+        source = self.template()
+        at = source.index('class="transcript-colon"')
+        start = source.rindex("<span", 0, at)
+
+        return source[start : source.index("</span>", at) + len("</span>")]
+
+    def test_the_colon_is_hidden_from_assistive_technology(self):
+        assert 'aria-hidden="true"' in self.colon()
+
+    def test_it_is_only_a_colon_and_only_in_a_transcription(self):
+        assert self.colon().endswith(">:</span>")
+        assert 'v-if="!subtitleMode"' in self.colon()
+
+    def test_it_keeps_its_quiet_colour(self):
+        # Decoration may be quiet; this is why it has to be decoration and
+        # not a part of the name.
+        import pathlib
+
+        styles = pathlib.Path("utils/styles.py").read_text()
+        rule = styles[styles.index(".transcript-colon {") :]
+
+        assert "color: var(--color-border-disabled);" in rule[: rule.index("}")]
+
