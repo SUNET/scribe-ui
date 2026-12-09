@@ -213,7 +213,7 @@ class TestThePage:
         assert "fetch_overview(days=activity.PERIOD, history_days=activity.HISTORY" in PAGE
 
     def test_the_parts_and_their_headings(self):
-        for text in ('"Actions per day, the last 30 days"', 'heading("When it is used")', 'heading("Actions by type")',
+        for text in ('"Actions per day, the last 30 days"', 'heading(f"When {get_settings().SERVICE_NAME} is used")', 'heading("Actions by type")',
                      '("user", "User actions"), ("admin", "Administrative actions")', 'heading("Latest actions")'):
             assert text in PAGE, text
 
