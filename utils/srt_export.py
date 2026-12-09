@@ -38,6 +38,8 @@ from utils.drive import display_name as drive_display_name, drive_status
 from utils.drive_dialogs import save_to_drive
 from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
+from utils.recording_api import ORIGINAL_PREFIX
+from utils.settings import get_settings
 from utils.srt_pauses import (
     PAUSE_NOTATIONS,
     PAUSE_THRESHOLDS,
@@ -48,8 +50,6 @@ from utils.srt_pauses import (
     text_with_pauses,
     word_end_offsets,
 )
-from utils.recording_api import ORIGINAL_PREFIX
-from utils.settings import get_settings
 from utils.styles import default_styles
 
 # The languages a recording can be transcribed in, as the Windows language ids
