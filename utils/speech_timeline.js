@@ -152,6 +152,14 @@ const PINCH_SETTLE = 500;
 // since renumber_captions counts from 1.
 const NEW_CAPTION = 0;
 
+// The key that puts focus on the strip from anywhere on the page: Ctrl+Shift+L,
+// by the physical key (as the editor's own Ctrl+Shift keys are), so it is the
+// same on every keyboard layout. A key of its own rather than a skip link:
+// the reader who already works from the keyboard gets there at once instead
+// of tabbing through everything between. Ctrl and Shift, with nothing else:
+// Ctrl+Alt is what VoiceOver uses, and Cmd is the browser's.
+const FOCUS_KEY_CODE = "KeyL";
+
 // The shortest new caption a drag can make. Below this the gesture was a
 // click that happened to travel a pixel or two, not an attempt to cover
 // anything, and a caption too short to see is worse than none.
@@ -179,6 +187,7 @@ export default {
         aria-orientation="horizontal"
         aria-valuemin="0"
         aria-describedby="speech-timeline-keys"
+        aria-keyshortcuts="Control+Shift+L"
         :aria-valuemax="ariaMax()"
         :aria-valuenow="ariaNow()"
         :aria-valuetext="ariaText"
@@ -188,6 +197,7 @@ export default {
         @mouseleave="onLeave"
         @mousedown="onDown"
         @focus="syncAria(true)"
+        @blur="hideKeyRing"
         @keydown="onKey"
         @wheel="onWheel"
         @gesturestart="onGesture"
@@ -433,6 +443,7 @@ export default {
     window.addEventListener("mouseup", this.onUp);
     window.addEventListener("mousemove", this.onDockDragMove);
     window.addEventListener("mouseup", this.onDockDrop);
+    window.addEventListener("keydown", this.onWindowKey);
 
     this.docked = this.startDocked;
     this.markDocked();
@@ -492,6 +503,7 @@ export default {
     window.removeEventListener("mouseup", this.onUp);
     window.removeEventListener("mousemove", this.onDockDragMove);
     window.removeEventListener("mouseup", this.onDockDrop);
+    window.removeEventListener("keydown", this.onWindowKey);
 
     document.body.classList.remove("timeline-docked");
 
@@ -882,13 +894,83 @@ export default {
       this.draw();
     },
 
+    // Puts keyboard focus on the strip, the element the arrow keys, Page Up
+    // and Page Down, Home, End and the zoom keys act on.
+    //
+    // A press on the strip normally does this by itself, but onDown calls
+    // preventDefault -- to stop a text selection starting across the page --
+    // and that also stops the browser moving focus, so a reader using the
+    // mouse had to Tab through the whole page to reach the keys. The
+    // pointer's position is where the reader is looking, so the page is not
+    // scrolled to it (preventScroll); the key, which may be pressed from
+    // anywhere, does scroll it into view.
+    focusStrip(options) {
+      const root = this.$refs.root;
+
+      if (!root || document.activeElement === root) return;
+
+      root.focus(options);
+    },
+
+    // Ctrl+Shift+L, from anywhere on the page, the editor's text included:
+    // focus on the strip.
+    //
+    // Only while there is a strip to focus -- shown, and with a recording to
+    // move through -- and only for exactly Ctrl and Shift, so Cmd, Alt and
+    // the browser's own combinations are left alone. A key the editor or
+    // another control has already taken is theirs.
+    onWindowKey(event) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.code !== FOCUS_KEY_CODE) return;
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      if (!this.shown || !this.span()) return;
+
+      event.preventDefault();
+      this.focusStrip();
+      this.showKeyRing();
+    },
+
+    // The browser decides whether a focused element shows its ring, and
+    // Chrome does not count a key with Ctrl in it as a keyboard: pressing
+    // Ctrl+Shift+L straight after a click with the mouse moved focus to the
+    // strip and showed nothing, so a reader could not tell where it went
+    // (2.4.7). Measured in the running page: :focus-visible false after the
+    // click and the shortcut, true after any plain key (an arrow, Tab) first.
+    // So where the browser shows no ring, the strip is marked and the page's
+    // own ring is drawn for the mark (.speech-timeline[data-key-focus]). It
+    // goes with the next click on the strip and when focus leaves it.
+    showKeyRing() {
+      const root = this.$refs.root;
+
+      if (!root || document.activeElement !== root) return;
+      if (typeof root.setAttribute !== "function") return;
+      if (typeof root.matches === "function" && root.matches(":focus-visible")) return;
+
+      root.setAttribute("data-key-focus", "");
+    },
+
+    hideKeyRing() {
+      const root = this.$refs.root;
+
+      if (root && typeof root.removeAttribute === "function") {
+        root.removeAttribute("data-key-focus");
+      }
+    },
+
     onDown(event) {
+      this.hideKeyRing();
+
       const seconds = this.secondsAt(event.clientX);
       const found = this.captionAt(seconds);
 
       // Nothing there to take hold of: the same gesture starts a caption
       // covering whatever is dragged over instead.
       if (!found) {
+        // Pressing on the strip puts focus on it, as it would on any slider,
+        // so the arrow keys work from the moment it is clicked. Done here
+        // because startCreate stops the browser from doing it (see
+        // focusStrip).
+        this.focusStrip({ preventScroll: true });
         this.startCreate(event, seconds);
         return;
       }
@@ -916,7 +998,16 @@ export default {
 
       const moved = this.secondsAt(event.clientX) - this.drag.grabbed;
 
-      if (Math.abs(moved) * this.pixelsPerSecond() > 2) this.dragged = true;
+      if (Math.abs(moved) * this.pixelsPerSecond() > 2) {
+        // A caption pulled by its body or an edge is the strip's own doing, so
+        // focus goes to the strip once the pull begins. Not on the press: a
+        // press on a caption that ends as a click is "go to this caption",
+        // and the server then puts the caret in its text; focus is not taken
+        // twice in a row for that.
+        if (!this.dragged) this.focusStrip({ preventScroll: true });
+
+        this.dragged = true;
+      }
 
       const span = this.span();
       let { start, end } = this.drag;

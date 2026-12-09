@@ -2376,3 +2376,160 @@ class TestShowingWhereItWillLand:
         """
 
         assert "restHeight: 180," in self.source()
+
+
+class TestFocusReachesTheStrip:
+    """
+    A reader who uses the mouse for most things, and the strip's keys because
+    they are good ones, had to Tab through the whole page to reach it: a press
+    on the strip calls preventDefault (to keep the browser from starting a text
+    selection), and that also stops the browser moving focus. So the strip
+    takes focus itself, and there is a key that puts it there from anywhere.
+    """
+
+    def source(self) -> str:
+        return pathlib.Path("utils/speech_timeline.js").read_text()
+
+    def test_it_has_a_method_that_focuses_the_strip(self):
+        body = method(self.source(), "focusStrip(options) {")
+
+        assert "root.focus(options)" in body
+        # Not again when it already has it: focus events say the value.
+        assert "document.activeElement === root" in body
+
+    def test_pressing_on_empty_strip_focuses_it_without_scrolling(self):
+        body = method(self.source(), "onDown(event) {")
+
+        assert "this.focusStrip({ preventScroll: true })" in body
+        # Before the caption is started, and in the branch with no caption.
+        assert body.index("if (!found) {") < body.index("this.focusStrip")
+        assert body.index("this.focusStrip") < body.index("this.startCreate(")
+
+    def test_pressing_on_a_caption_does_not_take_focus_from_the_text(self):
+        """
+        A click on a caption sends the caret to that caption's text
+        (select_from_timeline). Taking focus on the press would put it on the
+        strip for the round trip first.
+        """
+
+        body = method(self.source(), "onDown(event) {")
+        after_found = body[body.index("event.preventDefault();") :]
+
+        assert "focusStrip" not in after_found
+
+    def test_pulling_a_caption_focuses_it_once_the_pull_begins(self):
+        body = method(self.source(), "onDragMove(event) {")
+
+        assert "if (!this.dragged) this.focusStrip({ preventScroll: true });" in body
+        assert body.index("this.focusStrip") < body.index("this.dragged = true")
+
+    def test_the_key_is_listened_for_on_the_window_and_let_go_of(self):
+        source = self.source()
+
+        assert source.count('window.addEventListener("keydown", this.onWindowKey);') == 1
+        assert source.count('window.removeEventListener("keydown", this.onWindowKey);') == 1
+
+    def test_the_key_is_ctrl_shift_l_by_the_physical_key_and_nothing_else(self):
+        source = self.source()
+        body = method(source, "onWindowKey(event) {")
+
+        assert 'const FOCUS_KEY_CODE = "KeyL";' in source
+        assert "event.code !== FOCUS_KEY_CODE" in body
+        assert "!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey" in body
+
+    def test_the_key_is_only_taken_where_there_is_a_strip(self):
+        body = method(self.source(), "onWindowKey(event) {")
+
+        assert "!this.shown || !this.span()" in body
+        assert body.index("!this.shown") < body.index("event.preventDefault()")
+
+    def test_the_strip_says_which_key_gets_there(self):
+        root = self.source()
+        root = root[root.index('class="speech-timeline"') :]
+        root = root[: root.index(">")]
+
+        assert 'aria-keyshortcuts="Control+Shift+L"' in root
+
+    def test_the_key_is_not_one_the_page_already_uses(self):
+        """
+        Ctrl+Shift+L is no one else's here: not the page's own key listener,
+        and not the editor's.
+        """
+
+        for name in ("pages/srt.py", "utils/transcript_editor.js", "utils/srt.py"):
+            text = pathlib.Path(name).read_text()
+
+            assert "KeyL" not in text, name
+            assert "=== 'l'" not in text and '=== "l"' not in text, name
+
+    def test_the_key_draws_the_ring_where_the_browser_draws_none(self):
+        """
+        Chrome does not count a key with Ctrl in it as a keyboard, so after a
+        click with the mouse the shortcut moved focus and showed nothing
+        (2.4.7). Found in the running page: :focus-visible false after click
+        and shortcut, true after any plain key.
+        """
+
+        source = self.source()
+        key = method(source, "onWindowKey(event) {")
+        mark = method(source, "showKeyRing() {")
+        unmark = method(source, "hideKeyRing() {")
+
+        assert key.index("this.focusStrip();") < key.index("this.showKeyRing();")
+        assert 'matches(":focus-visible")' in mark
+        assert 'root.setAttribute("data-key-focus", "")' in mark
+        assert 'root.removeAttribute("data-key-focus")' in unmark
+        # Gone on the next click on the strip and when focus leaves it.
+        down = method(source, "onDown(event) {")
+        assert down.index("this.hideKeyRing();") < down.index("const seconds = this.secondsAt(")
+        root = source[source.index('class="speech-timeline"') :]
+        assert '@blur="hideKeyRing"' in root[: root.index(">\n        <canvas")]
+
+    def test_the_mark_is_drawn_with_the_pages_own_ring(self):
+        styles = pathlib.Path("utils/styles.py").read_text()
+        rule = styles[styles.index(".speech-timeline[data-key-focus] {") :]
+        rule = rule[: rule.index("}")]
+
+        assert "outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary);" in rule
+        assert "outline-offset: 2px;" in rule
+
+    def test_it_is_in_the_shortcuts_dialog_only_where_there_is_a_strip(self):
+        from utils.srt_render import TIMELINE_FOCUS_KEY, TIMELINE_KEYS
+
+        assert TIMELINE_FOCUS_KEY == ("Move focus to the Timeline", "Ctrl + Shift + L")
+        # Not among the keys that work once the strip has focus: it is the one
+        # that gets there, so it is not worded "when focused".
+        assert TIMELINE_FOCUS_KEY not in TIMELINE_KEYS
+
+        with_strip = editor(word("Hej", 0.0, 0.4))
+        with_strip.show_timeline = True
+        without = editor(word("Hej", 0.0, 0.4))
+        without.show_timeline = False
+
+        def rows(ed):
+            return [row for _, rows in ed.keyboard_shortcut_groups() for row in rows]
+
+        assert TIMELINE_FOCUS_KEY in rows(with_strip)
+        assert TIMELINE_FOCUS_KEY not in rows(without)
+
+    def test_the_listed_key_is_the_one_the_script_listens_for(self):
+        from utils.srt_render import TIMELINE_FOCUS_KEY
+
+        source = self.source()
+
+        assert TIMELINE_FOCUS_KEY[1] == "Ctrl + Shift + L"
+        assert 'const FOCUS_KEY_CODE = "KeyL";' in source
+        assert 'aria-keyshortcuts="Control+Shift+L"' in source
+
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+    def test_the_focus_on_a_made_up_strip(self):
+        """Focus, run in node (tests/js/speech_timeline_focus.test.js)."""
+
+        result = subprocess.run(
+            ["node", "--test", str(pathlib.Path(__file__).resolve().parent / "js" / "speech_timeline_focus.test.js")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr

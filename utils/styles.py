@@ -3974,6 +3974,12 @@ theme_styles = """
 
        Fixed rather than moved in the DOM: the strip keeps its component, its
        listeners and its state, and only its box changes. */
+    /* The ring for a strip that took focus from Ctrl+Shift+L where the browser
+       draws none (speech_timeline.js, showKeyRing): the page's own ring. */
+    .speech-timeline[data-key-focus] {
+        outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary);
+        outline-offset: 2px;
+    }
     .speech-timeline-docked {
         position: fixed;
         /* left is set by the component, from where the menu rail ends: the
