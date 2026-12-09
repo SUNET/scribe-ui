@@ -25,7 +25,6 @@ from nicegui import background_tasks, ui, app
 from starlette.formparsers import MultiPartParser
 from typing import Callable, Optional
 from utils.settings import get_settings
-from utils.speaker_stats import job_media_seconds
 from utils.cookies import acknowledge_cookie_notice, is_cookie_notice_acknowledged
 from utils.token import (
     get_auth_header,
@@ -39,6 +38,7 @@ from utils.helpers import (
     dark_mode_save,
     sanitize_filename,
 )
+from utils.speaker_stats import job_media_seconds
 from utils.styles import (
     default_styles,
     menu_active_style,

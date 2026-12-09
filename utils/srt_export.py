@@ -39,16 +39,6 @@ from utils.drive import display_name as drive_display_name, drive_status
 from utils.drive_dialogs import save_to_drive
 from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
-from utils.srt_pauses import (
-    PAUSE_NOTATIONS,
-    PAUSE_THRESHOLDS,
-    clean_threshold,
-    format_pause,
-    inline_pause_marks,
-    pause_labels,
-    text_with_pauses,
-    word_end_offsets,
-)
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
 from utils.speaker_stats import (
@@ -61,6 +51,16 @@ from utils.speaker_stats import (
     statistics_title,
     table_rows,
     totals_lines,
+)
+from utils.srt_pauses import (
+    PAUSE_NOTATIONS,
+    PAUSE_THRESHOLDS,
+    clean_threshold,
+    format_pause,
+    inline_pause_marks,
+    pause_labels,
+    text_with_pauses,
+    word_end_offsets,
 )
 from utils.styles import default_styles
 
