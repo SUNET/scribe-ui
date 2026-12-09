@@ -1495,7 +1495,9 @@ theme_styles = """
         max-width: 100%;
     }
 
-    /* ── Admin: user provisioning (pages/admin/rules.py) ── */
+    /* ── Admin: user provisioning (pages/admin/rules.py) ──
+       The announcements page (pages/admin/announcements.py) uses the same
+       header, table and cards, so these classes are shared. */
     /* The title and the actions: side by side, the actions under the title
        on a phone and sharing its width. */
     .rules-header {
