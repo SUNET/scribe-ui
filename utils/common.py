@@ -1105,6 +1105,11 @@ async def page_init(
     # It is placed before the announcement banners on purpose, so that skipping
     # the navigation does not also skip a service message.
     #
+    # role=group: ARIA does not allow aria-label on a div with no role
+    # (aria-prohibited-attr, 4.1.2), so a screen reader may ignore the label
+    # or read it differently. A group allows the label and, unlike a region,
+    # is not a landmark, so it adds no stop to the landmark list.
+    #
     # aria-label was added after review feedback pointed out that landing on
     # an empty, unlabelled element reads as an "unexplained empty box" once
     # focus is visible. It now carries the page name, so arriving here reads
@@ -1116,7 +1121,8 @@ async def page_init(
     # outline still showed on arrival (outline: auto), since excluding this
     # element from our rule only stops our ring, not the browser's.
     ui.element("div").props(
-        f'id=main-content tabindex=-1 aria-label="Main content{header_text}"'
+        'id=main-content tabindex=-1 role=group'
+        f' aria-label="Main content{header_text}"'
     ).style(
         "position: absolute; width: 0; height: 0; overflow: hidden;"
         " outline: none;"

@@ -197,7 +197,10 @@ class ValidationPanel:
                         on_change=self.folded_changed,
                     )
                     self.heading = self.fold.heading(
-                        ui.label("")
+                        # Never empty, though the panel is hidden until
+                        # draw() sets what it really says: a heading with
+                        # no text is a heading with no name.
+                        ui.label(heading_text(0))
                         .classes("validation-panel-heading")
                         .props('id=validation-panel-heading tabindex=-1 role=heading aria-level=2')
                     )
