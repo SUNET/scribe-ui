@@ -713,7 +713,8 @@ class TestTheLook:
     def test_the_steel_blue_is_in_both_themes(self):
         css = source("utils/styles.py")
 
-        assert css.count("--color-find-line:") == 2
+        # Light, dark, and the same two again under prefers-contrast: more.
+        assert css.count("--color-find-line:") == 4
         assert css.count("--color-find-bg:") == 2
 
     def test_the_words_found_have_a_heavy_dashed_underline_and_the_current_a_wash(self):
