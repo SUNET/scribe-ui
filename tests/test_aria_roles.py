@@ -128,7 +128,10 @@ class TestTheEditor:
         assert self.JS.count('aria-multiline="true"') == 1
 
     def test_the_controls_inside_it_keep_their_roles_and_names(self):
-        assert ":aria-label=\"'Speaker: ' + block.speaker + '. Activate to change.'\"" in self.JS
+        # The name starts with the speaker and ends with what the button does;
+        # between them it may say more (a pause before the paragraph).
+        assert ":aria-label=\"'Speaker: ' + block.speaker" in self.JS
+        assert "'. Activate to change.'\"" in self.JS
         for name in ("Split caption", "Merge with next caption", "Add caption after", "Delete caption", "Start time", "End time"):
             assert f'aria-label="{name}"' in self.JS, name
         assert self.JS.count('role="button"') >= 6
