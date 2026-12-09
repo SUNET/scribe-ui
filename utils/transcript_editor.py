@@ -2035,8 +2035,16 @@ class TranscriptEditor:
                 if edge == "start"
                 else caption.get_end_seconds()
             )
+            # Subtitles have numbers, and a toast stays until it is closed,
+            # possibly with the caret somewhere else by then: say which
+            # caption it was. A transcription has no numbers to name.
+            which = (
+                f"{edge} time for caption #{caption.index}"
+                if self.editor.data_format == "srt"
+                else f"{edge} time"
+            )
             ui.notify(
-                f"That is not a time, so the {edge} time is still {current}. "
+                f"That is not a time, so the {which} is still {current}. "
                 f"Write it as hours:minutes:seconds.milliseconds, "
                 f"like {current}.",
                 type="warning",

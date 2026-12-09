@@ -1685,6 +1685,42 @@ class TestRetime:
             in toasts[0]
         )
 
+    def test_in_subtitles_the_toast_names_the_caption(
+        self, view, editor, monkeypatch
+    ):
+        from utils.transcript_editor import format_time_label
+
+        editor.data_format = "srt"
+        target = editor.captions[2]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime({"id": target.index, "edge": "end", "value": "fisk"})
+
+        assert len(toasts) == 1
+        assert (
+            f"end time for caption #{target.index} is still "
+            f"{format_time_label(target.get_end_seconds())}"
+        ) in toasts[0]
+
+    def test_in_a_transcription_there_is_no_number_to_name(
+        self, view, editor, monkeypatch
+    ):
+        editor.data_format = "txt"
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime({"id": editor.captions[2].index, "edge": "end", "value": "fisk"})
+
+        assert "#" not in toasts[0]
+        assert "caption" not in toasts[0]
+
     def test_what_was_typed_is_not_repeated(self, view, editor, monkeypatch):
         target = editor.captions[0]
         toasts = []
