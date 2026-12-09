@@ -136,6 +136,22 @@ class TestTheDialog:
         assert 'message_input.run_method("focus")' in self.DIALOG
         assert 'field.run_method("focus")' in self.DIALOG
 
+    def test_the_message_field_says_it_is_required(self):
+        field = self.DIALOG[self.DIALOG.index("message_input = (") :]
+        field = field[: field.index("severity_select")]
+
+        # Marked in the field and said in words (3.3.2); the help text it is
+        # described by is still there.
+        assert "required" in field
+        assert 'hint="Required"' in field
+        assert "aria-describedby={help_text.html_id}" in field
+
+    def test_the_dates_are_the_optional_ones(self):
+        # The one field that is required is not the dates, which say so.
+        assert '"Start date/time (optional)"' in self.DIALOG
+        assert '"End date/time (optional)"' in self.DIALOG
+        assert "required" not in self.DIALOG[self.DIALOG.index("starts_input = ") : self.DIALOG.index("enabled_switch")]
+
     def test_the_field_error_is_the_fields_own(self):
         helper = SOURCE[SOURCE.index("def _show_error") : SOURCE.index("def _announcement_preview_dialog")]
 

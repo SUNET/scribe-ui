@@ -172,7 +172,13 @@ def _announcement_dialog(ann: dict | None = None) -> None:
             message_input = (
                 ui.textarea("Message", value=ann.get("message", ""))
                 .classes("w-full")
-                .props(f"outlined aria-describedby={help_text.html_id}")
+                # The message is the one field that cannot be left empty
+                # (the dates are "optional" in their labels): say so on the
+                # field, in text (3.3.2).
+                .props(
+                    f'outlined required hint="Required" '
+                    f"aria-describedby={help_text.html_id}"
+                )
             )
 
             severity_select = (
