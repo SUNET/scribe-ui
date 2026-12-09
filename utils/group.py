@@ -26,6 +26,16 @@ from utils.settings import get_settings
 from utils.token import get_auth_header
 settings = get_settings()
 
+
+def has_a_name(value) -> bool:
+    """
+    Whether what is in a group's name field is a name. A field of spaces is
+    not one, and the backend is the one that decides in the end: this only
+    decides whether the button that saves is on offer (F-89, 3.3.2).
+    """
+
+    return bool(str("" if value is None else value).strip())
+
 # "Show more" only where something is cut. Which text is cut depends on the
 # card's width, so the page asks the browser: a toggle whose name and
 # description all fit is hidden, and asked again when they change size (a

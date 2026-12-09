@@ -46,6 +46,7 @@ from utils.settings import get_settings
 from utils.token import (
     get_auth_header,
 )
+from utils.group import has_a_name
 from utils.group import TOGGLE_SCRIPT as GROUP_TOGGLE_SCRIPT, Group
 
 settings = get_settings()
@@ -59,7 +60,13 @@ def create_group_dialog(page: callable) -> None:
     with ui.dialog().props('aria-label="Create new group"') as create_group_dialog:
         with ui.card().style("width: 500px; max-width: 90vw;"):
             ui.label("Create new group").classes("text-2xl font-bold").props("role=heading aria-level=2")
-            name_input = ui.input("Group name").classes("w-full").props("outlined")
+            # A group has to have a name: the field says so, and Create is
+            # not on offer until there is one (F-89, 3.3.2).
+            name_input = (
+                ui.input("Group name")
+                .classes("w-full")
+                .props('outlined required hint="Required"')
+            )
             description_input = (
                 ui.textarea("Group description").classes("w-full").props("outlined")
             )
@@ -72,6 +79,9 @@ def create_group_dialog(page: callable) -> None:
             )
 
             def do_create() -> None:
+                if not has_a_name(name_input.value):
+                    return
+
                 # int(quota.value) raised a bare, unshown ValueError on
                 # anything int() rejects -- a decimal, or the field left
                 # empty -- and min=0 in props is decorative only, not
@@ -104,9 +114,15 @@ def create_group_dialog(page: callable) -> None:
                 ui.button("Cancel").classes("button-close").props(
                     "color=black flat"
                 ).on("click", lambda: create_group_dialog.close())
-                ui.button("Create").classes("default-style").props(
-                    "color=black flat"
-                ).on("click", do_create)
+                create_button = (
+                    ui.button("Create")
+                    .classes("default-style")
+                    .props("color=black flat")
+                    .on("click", do_create)
+                )
+                create_button.bind_enabled_from(
+                    name_input, "value", backward=has_a_name
+                )
 
         create_group_dialog.open()
 
@@ -240,6 +256,9 @@ async def edit_group(group_id: str) -> None:
 
         with ui.element("div").classes("edit-group-actions"):
             def do_save() -> None:
+                if not has_a_name(name_input.value):
+                    return
+
                 # save_group's own int(quota_seconds) has the same unshown
                 # ValueError as create_group_dialog's copy above -- see its
                 # comment. Fixed the same way, against the field defined
@@ -265,9 +284,12 @@ async def edit_group(group_id: str) -> None:
                     quota.value,
                 )
 
-            ui.button("Save group").classes("default-style").props(
-                "color=black flat"
-            ).on("click", do_save)
+            save_button = (
+                ui.button("Save group")
+                .classes("default-style")
+                .props("color=black flat")
+                .on("click", do_save)
+            )
             ui.button("Cancel").classes("delete-style").props("color=black flat").on(
                 "click", lambda: ui.navigate.to("/admin")
             )
@@ -278,8 +300,13 @@ async def edit_group(group_id: str) -> None:
         with ui.element("div").classes("edit-group-fields"):
             name_input = (
                 ui.input("Group name", value=group["name"])
-                .props("outlined")
+                .props('outlined required hint="Required"')
                 .classes("edit-group-name")
+            )
+            # Save is not on offer while the name is empty, the same as
+            # Create (the button is made above, before the field exists).
+            save_button.bind_enabled_from(
+                name_input, "value", backward=has_a_name
             )
             quota = (
                 ui.input(
