@@ -22,6 +22,7 @@ from typing import Optional
 import httpx
 from nicegui import app, ui
 from utils.crypto import _derive_key, decrypt_string, encrypt_string, get_browser_id
+from utils.list_position import back_to_list
 from utils.settings import get_settings
 from utils.token import get_auth_header
 
@@ -621,7 +622,9 @@ def save_group(
 
         res.raise_for_status()
 
-        ui.navigate.to("/admin")
+        # A return to the list, which is put back as it was left
+        # (utils/list_position.py).
+        back_to_list("/admin")
     except httpx.HTTPError as e:
         # The backend rejects a save it won't do (e.g. a user who already
         # belongs to another group) with 400 {"error": "..."}. Anything

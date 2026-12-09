@@ -47,6 +47,7 @@ from utils.token import (
     get_auth_header,
 )
 from utils.group import TOGGLE_SCRIPT as GROUP_TOGGLE_SCRIPT, Group
+from utils.list_position import LIST_POSITION_SCRIPT, back_to_list, mark_group
 
 settings = get_settings()
 
@@ -205,6 +206,8 @@ async def edit_group(group_id: str) -> None:
         return
 
     ui.add_head_html(default_styles)
+    # Cancel and a Save that worked go back to the list as it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     try:
         res = httpx.get(
@@ -269,7 +272,7 @@ async def edit_group(group_id: str) -> None:
                 "color=black flat"
             ).on("click", do_save)
             ui.button("Cancel").classes("delete-style").props("color=black flat").on(
-                "click", lambda: ui.navigate.to("/admin")
+                "click", lambda: back_to_list("/admin")
             )
 
     with ui.card().classes("edit-group-card admin-card"):
@@ -379,6 +382,8 @@ async def statistics(group_id: str) -> None:
 
     ui.add_head_html(default_styles)
     ui.add_head_html(chart_head())
+    # Back to groups goes to the list as it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     stats = user_statistics_get(group_id=group_id)
 
@@ -429,7 +434,16 @@ async def statistics(group_id: str) -> None:
     def minutes_of(value) -> str:
         return amount(value, decimals=decimals)
 
-    ui.label("Group statistics").classes("text-3xl font-bold mb-4").props("role=heading aria-level=1")
+    # The title and the way back, as on Edit group.
+    with ui.element("div").classes("edit-group-header mb-4"):
+        ui.label("Group statistics").classes("text-3xl font-bold edit-group-title").props(
+            "role=heading aria-level=1"
+        )
+
+        with ui.element("div").classes("edit-group-actions"):
+            ui.button("Back to groups").classes("delete-style").props("color=black flat").on(
+                "click", lambda: back_to_list("/admin")
+            )
 
     with ui.element("div").classes("stats-container w-full"):
         # The summary as cards, like the files on /home: a name, and a line
@@ -606,6 +620,8 @@ def create() -> None:
 
         ui.add_head_html(default_styles)
         ui.add_head_html(GROUP_TOGGLE_SCRIPT)
+        # Back from a group's Statistics or Edit, the list is as it was left.
+        ui.add_head_html(LIST_POSITION_SCRIPT)
 
         with ui.row().style(
             "justify-content: space-between; align-items: center; width: 100%;"
@@ -690,6 +706,9 @@ def create() -> None:
                                     "width: 100%; background-color: var(--color-bg-surface);"
                                 )
                             )
+                            # Named, so the ones that were open can be opened
+                            # again on the way back (utils/list_position.py).
+                            mark_group(expansions[customer_name], customer_name)
 
                         if group["name"] == "All users":
                             g.create_card()
