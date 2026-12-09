@@ -1639,6 +1639,109 @@ class TestRetime:
 
         assert target.start_time == original_start
 
+    def test_unparsable_text_says_what_happened(self, view, editor, monkeypatch):
+        from utils.transcript_editor import format_time_label
+
+        target = editor.captions[0]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append((message, kwargs)),
+        )
+        current = format_time_label(target.get_start_seconds())
+
+        view.retime({"id": target.index, "edge": "start", "value": "fisk"})
+
+        assert len(toasts) == 1
+        message, kwargs = toasts[0]
+        # What is still there, what is wanted, and which time it was.
+        assert message.startswith("That is not a time")
+        assert f"start time is still {current}" in message
+        assert "hours:minutes:seconds.milliseconds" in message
+        # Stays until it is closed, like the other refusals in the editor.
+        assert kwargs == {
+            "type": "warning",
+            "timeout": None,
+            "close_button": "Close",
+        }
+
+    def test_the_toast_names_the_end_and_its_own_value(
+        self, view, editor, monkeypatch
+    ):
+        from utils.transcript_editor import format_time_label
+
+        target = editor.captions[0]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime({"id": target.index, "edge": "end", "value": ""})
+
+        assert len(toasts) == 1
+        assert (
+            f"end time is still {format_time_label(target.get_end_seconds())}"
+            in toasts[0]
+        )
+
+    def test_what_was_typed_is_not_repeated(self, view, editor, monkeypatch):
+        target = editor.captions[0]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime(
+            {"id": target.index, "edge": "start", "value": "<b>fisk</b>"}
+        )
+
+        assert "fisk" not in toasts[0]
+        assert "<" not in toasts[0]
+
+    def test_a_valid_value_says_nothing(self, view, editor, monkeypatch):
+        target = editor.captions[0]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime(
+            {"id": target.index, "edge": "start", "value": "00:00:00.500"}
+        )
+
+        assert toasts == []
+
+    def test_an_unknown_block_or_edge_says_nothing(self, view, editor, monkeypatch):
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime({"id": 9999, "edge": "start", "value": "fisk"})
+        view.retime({"id": editor.captions[0].index, "edge": "middle", "value": "fisk"})
+
+        assert toasts == []
+
+    def test_an_end_before_the_start_still_says_so_once(
+        self, view, editor, monkeypatch
+    ):
+        target = editor.captions[0]
+        toasts = []
+        monkeypatch.setattr(
+            "utils.transcript_editor.ui.notify",
+            lambda message, **kwargs: toasts.append(message),
+        )
+
+        view.retime({"id": target.index, "edge": "end", "value": "00:00:00.000"})
+
+        # apply_time's own toast, and not a second one saying "not a time":
+        # the text was a time, it was refused.
+        assert toasts == ["A block has to end after it starts"]
+
     def test_an_end_before_the_start_is_refused(self, view, editor):
         target = editor.captions[0]
         original_end = target.end_time

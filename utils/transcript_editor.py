@@ -2024,9 +2024,29 @@ class TranscriptEditor:
             if self.apply_time(caption, start, end):
                 return
 
-        # Nothing usable was typed, or applying it was refused: put the real
-        # value back rather than leave the input showing text that was never
-        # saved.
+        if seconds is None:
+            # Nothing was changed, and the input is about to show the old
+            # value again: say so, since a field that quietly changes back
+            # leaves the reader wondering whether anything was saved
+            # (WCAG 3.3.1, 3.3.3). What was typed is not repeated: the
+            # reader can see the old value and the form that is wanted.
+            current = format_time_label(
+                caption.get_start_seconds()
+                if edge == "start"
+                else caption.get_end_seconds()
+            )
+            ui.notify(
+                f"That is not a time, so the {edge} time is still {current}. "
+                f"Write it as hours:minutes:seconds.milliseconds, "
+                f"like {current}.",
+                type="warning",
+                timeout=None,
+                close_button="Close",
+            )
+
+        # Nothing usable was typed, or applying it was refused (apply_time
+        # has said why): put the real value back rather than leave the input
+        # showing text that was never saved.
         self.refresh()
 
     # ── quick jump ──────────────────────────────────────────────────────────
