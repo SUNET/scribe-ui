@@ -40,6 +40,11 @@ settings = get_settings()
 CHARACTER_LIMIT_EXCEEDED_COLOR = "text-red"
 
 
+# The key that puts focus on the Timeline strip from anywhere on the page, for
+# the shortcuts dialog; the strip's script listens for it (FOCUS_KEY_CODE in
+# speech_timeline.js). Listed only where there is a strip, with the rows below.
+TIMELINE_FOCUS_KEY = ("Move focus to the Timeline", "Ctrl + Shift + L")
+
 # The Timeline's own keys, for the shortcuts dialog. They work while the strip
 # has focus, so the first row says so.
 TIMELINE_KEYS = [
@@ -778,7 +783,7 @@ class RenderMixin:
                 "Quick jump to a time or caption" if subtitles else "Quick jump to a time",
                 "Ctrl/⌘ + G",
             ),
-        ] + (TIMELINE_KEYS if timeline else [])
+        ] + ([TIMELINE_FOCUS_KEY] + TIMELINE_KEYS if timeline else [])
 
         # In the order of the work, which is also the toolbar's from left to
         # right: what is done to the text; playing it and getting around in
