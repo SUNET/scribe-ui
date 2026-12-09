@@ -105,7 +105,9 @@ class CommentsPanel:
                         self.container, "Comments", "comments-panel-body"
                     )
                     self.heading = self.fold.heading(
-                        ui.label("")
+                        # Never empty, though the panel is hidden until
+                        # draw() sets what it really says.
+                        ui.label("Comments")
                         .classes("validation-panel-heading")
                         .props("id=comments-panel-heading tabindex=-1 role=heading aria-level=2")
                     )
