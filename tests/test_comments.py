@@ -2078,7 +2078,8 @@ class TestTheStyles:
         return rule[: rule.index("}")]
 
     def test_it_has_its_own_colour_in_both_themes(self):
-        assert self.css().count("--color-comment-line:") == 2
+        # Light, dark, and the same two again under prefers-contrast: more.
+        assert self.css().count("--color-comment-line:") == 4
 
     def test_remove_and_cancel_do_not_use_the_light_primary_blue(self):
         # Quasar's primary blue on white is 3.06:1, under 4.5:1 for 14px
