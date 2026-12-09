@@ -86,7 +86,7 @@ export default {
             data-col="speaker"
             @focus="setActiveControl(block.id, 'speaker')"
             @keydown="onControlKeydown($event, block.id, 'speaker')"
-          >{{ block.speaker }}</span><span v-if="!subtitleMode" class="transcript-colon">:</span></div><div
+          >{{ block.speaker }}</span><span v-if="!subtitleMode" class="transcript-colon" aria-hidden="true">:</span></div><div
           class="transcript-cell"
           :class="{ 'transcript-cell-active': block.id === activeId, 'transcript-cell-editing': block.id === caretId, 'transcript-cell-invalid': block.invalid, 'transcript-cell-warning': block.warning, 'transcript-cell-reviewing': block.id === reviewId, 'transcript-cell-muted': mutedIds.includes(block.id), 'transcript-cell-commenting': block.id === commentId }"
           :data-id="block.id"
