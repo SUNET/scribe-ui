@@ -665,3 +665,129 @@ def stacked_chart(
         f"{key}"
         "</div>"
     )
+
+
+# -- Shares ---------------------------------------------------------------
+
+SHARE_BAR_STYLES = """
+<style>
+    .share-bars {
+        --share-bar: var(--color-brand-primary);
+        --share-track: #dbe3ee;
+        font-family: var(--font-sans);
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+        color: var(--color-text-primary);
+        display: flex;
+        flex-direction: column;
+        gap: 0.625rem;
+        container-type: inline-size;
+        width: 100%;
+    }
+    .body--dark .share-bars {
+        --share-track: #26364a;
+    }
+    /* One row a speaker: a name, the bar, the figures. The columns are in
+       rem and the same in every row, so the bars start and end alike and
+       grow with the reader's text size (WCAG 1.4.4). */
+    .share-bar-row {
+        display: grid;
+        grid-template-columns: 8rem minmax(0, 1fr) 4.5rem;
+        column-gap: 0.75rem;
+        align-items: center;
+    }
+    .share-bar-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    /* The track is a lighter tone of the bar's own colour, square: the
+       bar starts at a baseline, and only its far end, where the value is,
+       is rounded. */
+    .share-bar-track {
+        display: block;
+        height: 1.125rem;
+        background: var(--share-track);
+        overflow: hidden;
+    }
+    /* A share too small to see is still a sliver; no bar at all means no
+       share, and the row says so in figures. */
+    .share-bar-fill {
+        display: block;
+        height: 100%;
+        min-width: 2px;
+        background: var(--share-bar);
+        border-radius: 0 4px 4px 0;
+    }
+    .share-bar-value {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    /* A narrow card (or a large text size on a phone): the name and the
+       figures on one line, the bar under them across the whole width. */
+    @container (max-width: 30rem) {
+        .share-bar-row {
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+                "label value"
+                "track track";
+            row-gap: 0.25rem;
+        }
+        .share-bar-label { grid-area: label; }
+        .share-bar-value { grid-area: value; }
+        .share-bar-track { grid-area: track; }
+    }
+    @media (forced-colors: active) {
+        .share-bar-fill {
+            forced-color-adjust: none;
+            background: CanvasText;
+        }
+    }
+</style>
+"""
+
+
+def share_bars(items: Iterable[tuple]) -> str:
+    """
+    Horizontal bars for shares of a whole, as HTML: one row for each
+    (name, share, figures) with the share a fraction (0.42 for 42 %) and the
+    figures the text shown beside the bar ("55.2 %"): one value to a bar.
+
+    The scale is the whole, 0 to 100 %, not the longest bar: a speaker with
+    a half of the time has half the width, however the others are spread.
+    A share that is not a number, or below nought, draws no bar; above one,
+    a full one. Names and figures come from a reader's own text, so they
+    are escaped; nothing else is put into the markup but numbers.
+
+    Like bar_chart() it is a picture: the caller puts it inside something
+    assistive technology skips and gives the same figures as a table. The
+    name and the figures are text, not colour, so nothing is told by the
+    bar alone.
+    """
+
+    rows = []
+
+    for name, share, figures in items:
+        width = 0.0
+
+        if (
+            isinstance(share, (int, float))
+            and not isinstance(share, bool)
+            and math.isfinite(share)
+            and share > 0
+        ):
+            width = round(100 * min(share, 1.0), 3)
+
+        fill = (
+            f'<span class="share-bar-fill" style="width: {width}%"></span>'
+            if width > 0
+            else ""
+        )
+        rows.append(
+            '<div class="share-bar-row">'
+            f'<span class="share-bar-label">{html.escape(str(name), quote=True)}</span>'
+            f'<span class="share-bar-track">{fill}</span>'
+            f'<span class="share-bar-value">{html.escape(str(figures), quote=True)}</span>'
+            "</div>"
+        )
+
+    return '<div class="share-bars">' + "".join(rows) + "</div>"

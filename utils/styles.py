@@ -1837,6 +1837,106 @@ theme_styles = """
     }
 
     /* ── Summary cards (group statistics, Groups) ── */
+    /* The speaker statistics of a transcription: a dialog wider than the
+       information box (a table of ten columns, which scrolls in its own
+       region where it is wider than the card), the same look inside. */
+    .speaker-stats-dialog .q-dialog__inner--minimized > div {
+        max-width: min(60rem, 96vw) !important;
+        width: 100%;
+    }
+    .speaker-stats-card {
+        width: 100%;
+        gap: 1rem;
+    }
+    .speaker-stats-body {
+        gap: 2rem;
+    }
+    /* A heading and what it is about, close together: the sections are what
+       is set apart. */
+    .speaker-stats-section {
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    /* The table brings a top margin of its own (the other tables' charts
+       want it) and its header cells a top padding: under a heading that
+       made it a third further from the heading's text than the bars and the
+       notes are. The heading and what it is about sit as close here as in
+       the other two sections; the header's text is bottom-aligned, so the
+       padding above it is only space. */
+    .speaker-stats-body .chart-data table {
+        margin-top: 0;
+    }
+    .speaker-stats-body .chart-data thead th {
+        padding-top: 0;
+    }
+    .speaker-stats-heading {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+        text-wrap: balance;
+    }
+    /* The heading already sits close to its table: the table's own space
+       above it is for a table under a disclosure. */
+    .speaker-stats-section .chart-data {
+        margin-top: 0;
+    }
+    /* A summary sentence is short, and where it must break (a narrow phone,
+       a larger text size) not with one word or a percentage on a line of
+       its own. */
+    .speaker-stats-sentence {
+        font-size: 1rem;
+        color: var(--color-text-primary);
+        text-wrap: pretty;
+    }
+    /* Reading text is kept to a line a reader can follow; the table is not. */
+    .speaker-stats-note {
+        font-size: 0.9375rem;
+        line-height: 1.4rem;
+        color: var(--color-text-secondary);
+        max-width: 68ch;
+    }
+    /* Three cards across where the body is wide enough for them, else one
+       above the other -- never two and one over (a lone card on the second
+       row looked unfinished). It is the width of the body that decides, not
+       the window's, so the dialog being narrower than 60rem is accounted
+       for; the length is in rem, so a larger text size gives way to one
+       column sooner. Three columns of 12.5rem and their gaps are 39rem. */
+    .speaker-stats-body {
+        container-type: inline-size;
+    }
+    .speaker-stats-body .stats-tiles {
+        /* The body is a column, and a column puts its children at the start
+           and no wider than they need: left to that the list is as wide as
+           its longest line and the columns have no room. */
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    @container (min-width: 39rem) {
+        .speaker-stats-body .stats-tiles {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    /* The table's headers may break between words (a number column is as
+       wide as its figures, not its header); a row's name and every figure
+       stay on one line, and the region scrolls (.chart-scroll). */
+    .speaker-stats-body .chart-scroll thead th {
+        white-space: normal;
+        min-width: 4.5rem;
+        vertical-align: bottom;
+    }
+    /* Always in view, so focus can go to Close on opening without the card
+       scrolling to its end and hiding the top of what it says. */
+    .speaker-stats-footer {
+        position: sticky;
+        bottom: 0;
+        padding-top: 0.5rem;
+        /* The card's own colour, not a token: in the dark theme the card is
+           the alternate surface and a token for the page's surface drew a
+           darker band behind Close. It must be opaque, for what scrolls
+           under it. */
+        background: inherit;
+    }
+
     /* The summary as cards, as the files are on /home on a phone (the
        jobs-card look): side by side as far as they fit, else one above
        the other. */
