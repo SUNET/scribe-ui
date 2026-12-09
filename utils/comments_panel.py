@@ -34,9 +34,11 @@ abandoned only by Escape or Cancel.
 from typing import Optional, Tuple
 
 from nicegui import ui
+from nicegui.elements.mixins.text_element import TextElement
 
 from utils.caption import SRTCaption, WordComment
 from utils.card_fold import CardFold
+from utils.page_language import language_tag
 from utils.srt_comments import COMMENT_MAX_LENGTH
 from utils.transcript_editor import format_time_label
 
@@ -149,6 +151,21 @@ class CommentsPanel:
                                 .props("flat dense no-caps")
                                 .classes("validation-panel-caption comments-panel-words")
                             )
+
+                            # The button's name is its own text, not an
+                            # aria-label: a label has one language, and the
+                            # words are in the transcript's while "Go to the
+                            # words" is the interface's. As text, each can
+                            # say which (3.1.2). Spans: a <div> is not
+                            # allowed in a <button>.
+                            with self.words_button:
+                                TextElement(tag="span", text="Go to the words: ").classes("sr-only")
+                                self.words_quote = TextElement(tag="span", text="")
+
+                                language = language_tag(self.editor.language)
+
+                                if language:
+                                    self.words_quote.props(f"lang={language}")
                             self.separator = ui.label("·").props("aria-hidden=true")
                             self.detail = ui.label("")
 
@@ -482,9 +499,7 @@ class CommentsPanel:
 
         if shown is not None:
             caption, start, end = shown
-            self.words_button.set_text(f"“{quote_of(caption.text[start:end])}”")
-            spoken = quote_of(caption.text[start:end]).replace('"', "'")
-            self.words_button.props(f'aria-label="Go to the words: {spoken}"')
+            self.words_quote.set_text(f"“{quote_of(caption.text[start:end])}”")
             self.detail.set_text(where_text(caption))
 
             if scroll and self.transcript.body is not None:

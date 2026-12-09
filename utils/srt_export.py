@@ -38,6 +38,7 @@ from utils.drive import display_name as drive_display_name, drive_status
 from utils.drive_dialogs import save_to_drive
 from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
+from utils.page_language import language_tag
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
 from utils.styles import default_styles
@@ -1236,6 +1237,15 @@ class ExportMixin:
                                         "font-family: 'Courier New', monospace; font-size: 13px; white-space: pre-wrap;"
                                     )
                                 )
+
+                                # The captions' own language, so a screen
+                                # reader reads the preview in it (3.1.2). Not
+                                # known in a bulk export, whose editor has
+                                # none: no lang.
+                                preview_language = language_tag(self.language)
+
+                                if preview_language:
+                                    prev.props(f"lang={preview_language}")
                             cnt_lbl = ui.label("").classes("text-caption mt-2")
                             # The preview's count changes as options change
                             # (WCAG 4.1.3).
@@ -1459,7 +1469,7 @@ class ExportMixin:
                             import html
 
                             prev.set_content(
-                                f"<span style='color:#f88'>{html.escape(str(e))}</span>"
+                                f"<span lang='en-US' style='color:#f88'>{html.escape(str(e))}</span>"
                             )
 
                     # Connect updates
