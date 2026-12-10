@@ -1517,18 +1517,61 @@ class TestMovingThePlayhead:
         assert "if (!span) return;" in body
         assert "Math.max(0, Math.min(span, seconds))" in body
 
-    def test_the_strip_moves_at_once_and_the_player_once_a_frame(self):
+    def test_the_strip_moves_at_once_and_the_player_when_the_reader_stops(self):
         """
-        A wheel turned fast makes dozens of events a frame, and every one a
-        seek the player would start and abandon.
+        A wheel turned fast makes dozens of events a frame and a key held down
+        sixty a second, and every one a seek the player would start and
+        abandon -- on a recording that is not all in the browser yet, each a
+        new request for the rest of the file (SUNET/scribe-ui#194).
         """
 
-        body = method(self.source(), "seekTo(seconds) {")
+        source = self.source()
+        body = method(source, "seekTo(seconds) {")
 
-        assert body.index("this.position = to;") < body.index("requestAnimationFrame(")
+        assert body.index("this.position = to;") < body.index("setTimeout(")
         assert "this.seekPending = to;" in body
-        assert "this.seekFrame === null" in body
-        assert "this.video.currentTime = target" in body
+        assert "clearTimeout(this.seekTimer);" in body
+        assert "SEEK_QUIET" in body
+        assert "requestAnimationFrame" not in body
+        assert "this.video.currentTime = target" in method(source, "commitSeek() {")
+
+    def test_what_reads_the_player_gets_it_where_the_reader_put_it(self):
+        """
+        The button that makes a caption at the playhead reads the player's
+        time, so a move still waiting is sent first; a click is a jump of its
+        own and must not be taken back by a move that was waiting.
+        """
+
+        source = self.source()
+
+        assert method(source, "addAtPlayhead() {").index("this.flushSeek();") < method(
+            source, "addAtPlayhead() {"
+        ).index("this.video.currentTime")
+        assert "this.dropSeek();" in method(source, "onClick(event) {")
+        assert "clearTimeout(this.seekTimer);" in source[source.index("beforeUnmount() {"):][:1500]
+
+    def test_the_two_places_that_seek_wait_the_same_time(self):
+        import re
+
+        wait = [
+            re.search(r"const SEEK_QUIET = (\d+);", pathlib.Path(name).read_text()).group(1)
+            for name in ("utils/speech_timeline.js", "utils/player_controls.js")
+        ]
+
+        assert wait[0] == wait[1]
+
+    @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+    def test_how_often_the_player_is_told_to_seek_run_in_node(self):
+        """The Timeline's and the player bar's seeks (tests/js/media_seek_debounce.test.js)."""
+
+        result = subprocess.run(
+            ["node", "--test", str(pathlib.Path(__file__).resolve().parent / "js" / "media_seek_debounce.test.js")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
 
     def test_the_player_does_not_pull_it_back_while_a_move_is_waiting(self):
         body = method(self.source(), "follow() {")
