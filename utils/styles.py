@@ -1720,6 +1720,13 @@ theme_styles = """
         width: 100%;
         gap: 1rem;
     }
+    /* No padding below: the footer sticks at the edge of what it scrolls in,
+       and with the card's own 1rem under it the text scrolled past through
+       that 1rem, under Close. The footer carries the space instead. Two
+       classes, so the card's own padding (one class) never wins. */
+    .speaker-stats-dialog .speaker-stats-card {
+        padding-bottom: 0;
+    }
     .speaker-stats-body {
         gap: 2rem;
     }
@@ -1802,6 +1809,9 @@ theme_styles = """
         position: sticky;
         bottom: 0;
         padding-top: 0.5rem;
+        /* The card's bottom padding, moved here (see the card): the space
+           under Close is the footer's own and opaque, not a gap. */
+        padding-bottom: 1rem;
         /* The card's own colour, not a token: in the dark theme the card is
            the alternate surface and a token for the page's surface drew a
            darker band behind Close. It must be opaque, for what scrolls

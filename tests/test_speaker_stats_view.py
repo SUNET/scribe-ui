@@ -333,6 +333,24 @@ class TestOnThePage:
         assert "background: inherit;" in rule
         assert "var(--color-bg-surface)" not in rule
 
+    def test_nothing_scrolls_past_under_close(self):
+        """
+        A sticky footer stops at the edge of what it scrolls in, minus that
+        element's padding: with the card's own 1rem below it, the text went by
+        through that 1rem, under Close. The space is the footer's instead.
+        """
+
+        card = STYLES[STYLES.index(".speaker-stats-dialog .speaker-stats-card {") :]
+        card = card[: card.index("}")]
+        footer = STYLES[STYLES.index(".speaker-stats-footer {") :]
+        footer = footer[: footer.index("\n    }")]
+
+        assert "padding-bottom: 0;" in card
+        assert "padding-bottom: 1rem;" in footer
+        # Two classes: the card's own padding is a rule of one, and an equal
+        # rule would be settled by which style sheet comes last.
+        assert STYLES.count(".speaker-stats-dialog .speaker-stats-card {") == 1
+
     def test_the_bars_are_a_picture_and_the_table_is_the_content(self):
         assert "aria-hidden=\"true\"" in VIEW
         assert VIEW.index("share_bars(bar_items(stats))") < VIEW.index("table_region(")
