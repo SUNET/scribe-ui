@@ -16,16 +16,18 @@
 # limitations under the License.
 
 import json
+import logging
 import httpx
 
 from fastapi import Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from nicegui import app
 from utils.common import get_auth_header
 from utils.helpers import storage_decrypt
 from utils.settings import get_settings
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 
 # Both pages that show a recording -- the editor and the read-only view --
@@ -69,23 +71,48 @@ def create_video_proxy() -> Response:
 
         headers["Authorization"] = headers_auth.get("Authorization", "")
 
+        # Streamed, not read whole: a recording can be hundreds of MB, and
+        # buffering it held all of it in memory and turned a backend that
+        # dropped the connection part way (RemoteProtocolError) into a 500
+        # traceback.
+        client = httpx.AsyncClient()
+
         try:
-            async with httpx.AsyncClient() as client:
-                response = await client.request(
+            upstream = await client.send(
+                client.build_request(
                     "GET",
                     f"{settings.API_URL}/api/v1/transcriber/{job_id}/videostream",
                     headers={**headers, "Content-Type": "application/json"},
                     content=json.dumps({"encryption_password": encryption_password or ""}),
-                )
-        except httpx.StreamError:
+                ),
+                stream=True,
+            )
+        except httpx.HTTPError:
+            await client.aclose()
             return Response(
                 content="Error streaming video",
-                status_code=500,
+                status_code=502,
             )
 
-        return Response(
-            content=response.content,
-            media_type=response.headers.get("content-type"),
-            headers=dict(response.headers),
+        async def body():
+            try:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+            except httpx.HTTPError:
+                # Backend went away mid-body. Headers are sent already, so
+                # all that is left is to end the stream; the player retries.
+                logger.warning("video stream for job %s cut short", job_id)
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        hop_by_hop = {"transfer-encoding", "connection"}
+
+        return StreamingResponse(
+            body(),
+            media_type=upstream.headers.get("content-type"),
+            headers={
+                k: v for k, v in upstream.headers.items() if k.lower() not in hop_by_hop
+            },
             status_code=206,
         )
