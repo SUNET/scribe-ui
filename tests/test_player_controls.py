@@ -871,3 +871,37 @@ class TestSpeedAndTheRangeStop:
 
         assert "video.currentTime >= end" in script
         assert "playbackRate" not in script
+
+
+class TestTheBarDoesNotSeekOnEveryInput:
+    """
+    Dragging the bar is dozens of `input` events a second. On a recording that
+    is not all in the browser yet every seek is a new request for the rest of
+    the file, which the server reads, decrypts and holds in memory, so the bar
+    tells the player once, when it has been still for a moment or is let go
+    (SUNET/scribe-ui#194). How it behaves is run in node by
+    tests/js/media_seek_debounce.test.js, from tests/test_speech_timeline.py.
+    """
+
+    def test_moving_the_bar_does_not_set_the_time_itself(self):
+        source = component()
+        body = source[source.index("    moveTo(seconds) {"):]
+        body = body[: body.index("\n    },")]
+
+        assert "currentTime" not in body
+        assert "setTimeout(" in body
+        assert "this.current = target;" in body
+
+    def test_letting_go_sends_it_at_once(self):
+        source = component()
+        body = source[source.index("    endScrub() {"):]
+        body = body[: body.index("\n    },")]
+
+        assert "this.flushSeek();" in body
+
+    def test_the_recording_does_not_pull_the_thumb_back_while_a_move_waits(self):
+        source = component()
+        body = source[source.index("    sync() {"):]
+        body = body[: body.index("\n    },")]
+
+        assert "this.seekTarget === null" in body

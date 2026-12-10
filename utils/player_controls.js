@@ -64,6 +64,15 @@ const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const STEP = 5;
 const STEP_PAGE = 30;
 
+// How long the bar has to be still before the player is told where it was
+// dragged or stepped to (ms). The thumb and the time move at once; the
+// recording moves when the reader stops, or lets go. Every seek the browser
+// cannot answer from what it has buffered is a new request for the rest of the
+// file, which the server reads, decrypts and holds in memory, and a drag
+// across a long recording is dozens of `input` events a second
+// (SUNET/scribe-ui#194).
+const SEEK_QUIET = 150;
+
 export default {
   template: `
     <div
@@ -229,6 +238,10 @@ export default {
       // The bar is being dragged, and so is not to be moved by the recording
       // underneath it.
       scrubbing: false,
+      // Where the bar has been moved to and the player has not been told yet,
+      // and the wait that will tell it (see SEEK_QUIET).
+      seekTarget: null,
+      seekTimer: null,
       // Whether the browser lets a page set the volume at all. iOS does not
       // (it is always 1 there, and only the device's own buttons change it),
       // so a slider would be a control that does nothing; the mute button
@@ -338,6 +351,7 @@ export default {
   beforeUnmount() {
     clearInterval(this.waiting);
     clearTimeout(this.sleepTimer);
+    clearTimeout(this.seekTimer);
     document.removeEventListener("pointerdown", this.onOutside, true);
     const frame = this.frameElement();
     if (frame) {
@@ -396,7 +410,9 @@ export default {
       const video = this.video;
       if (!video) return;
       this.playing = !video.paused && !video.ended;
-      if (!this.scrubbing) this.current = video.currentTime || 0;
+      if (!this.scrubbing && this.seekTarget === null) {
+        this.current = video.currentTime || 0;
+      }
       this.duration = Number.isFinite(video.duration) ? video.duration : 0;
       this.volume = video.volume;
       this.muted = video.muted;
@@ -439,6 +455,7 @@ export default {
     },
     endScrub() {
       this.scrubbing = false;
+      this.flushSeek();
       if (this.video) this.current = this.video.currentTime || 0;
     },
     onSeekInput(event) {
@@ -467,8 +484,22 @@ export default {
       const video = this.video;
       if (!video || !this.duration) return;
       const target = Math.max(0, Math.min(this.duration, seconds));
-      video.currentTime = target;
       this.current = target;
+      this.seekTarget = target;
+      clearTimeout(this.seekTimer);
+      this.seekTimer = setTimeout(() => this.commitSeek(), SEEK_QUIET);
+    },
+    commitSeek() {
+      this.seekTimer = null;
+      const target = this.seekTarget;
+      this.seekTarget = null;
+      if (this.video && target !== null) this.video.currentTime = target;
+    },
+    // Whatever has not been sent goes now: the bar was let go of.
+    flushSeek() {
+      if (this.seekTimer === null) return;
+      clearTimeout(this.seekTimer);
+      this.commitSeek();
     },
 
     // The speed.
