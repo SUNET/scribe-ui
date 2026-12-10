@@ -95,6 +95,14 @@ const ZOOM_STEP = 2;
 const STEP_SMALL = 1 / 40;
 const STEP_PAGE = 1;
 
+// How long the keyboard and the wheel have to be still before the player is
+// told where the playhead went (ms). The strip moves at once, since it is only
+// a drawing; the recording is only moved when the reader stops. Every seek the
+// browser cannot answer from what it has already buffered is a new request for
+// the rest of the file, which the server reads, decrypts and holds in memory,
+// and a long recording scrubbed through is dozens of them (SUNET/scribe-ui#194).
+const SEEK_QUIET = 150;
+
 // The ruler along the top edge: a band this tall (px), above everything else
 // on the strip. Fixed rather than a share of the height, since the numbers in
 // it are drawn at a fixed size; the strip is this much taller than the rest of
@@ -362,10 +370,11 @@ export default {
       ariaPosition: 0,
       // What the status region says: the new zoom, the new place.
       note: "",
-      // Where a requested move is waiting for the next frame, so that a
-      // wheel turned fast makes one seek per frame and not one per event.
+      // Where a requested move is waiting until the reader has been still for
+      // SEEK_QUIET, so that a key held down or a wheel turned fast makes one
+      // seek and not one per event (or per frame).
       seekPending: null,
-      seekFrame: null,
+      seekTimer: null,
       // Until when wheel events count as sideways whatever they say.
       swipeUntil: 0,
       // The zoom a Safari pinch started from (see onGesture), and the wait
@@ -482,7 +491,7 @@ export default {
       this.video.removeEventListener("seeked", this.rest);
     }
 
-    if (this.seekFrame) cancelAnimationFrame(this.seekFrame);
+    clearTimeout(this.seekTimer);
 
     clearTimeout(this.zoomNoteTimer);
 
@@ -1044,6 +1053,8 @@ export default {
     // the stretch (see create_at_playhead). The moment is read from the
     // player, not from `position`, which lags it by a frame or two.
     addAtPlayhead() {
+      this.flushSeek();
+
       const at = this.video ? this.video.currentTime : this.position;
 
       // The recording's own length, when the player knows it: not the
@@ -1083,6 +1094,7 @@ export default {
 
       if (!this.video) return;
 
+      this.dropSeek();
       this.video.currentTime = Math.max(0, Math.min(this.span(), seconds));
     },
 
@@ -1372,10 +1384,12 @@ export default {
 
     // The one place the playhead is moved from, for the keyboard and the
     // wheel alike. The strip moves at once, since it is only a drawing; the
-    // player is told on the next frame, once, whatever has been asked for in
-    // between -- a wheel turned fast makes dozens of events a frame, and
-    // every one of them a seek the player would start and abandon. Never
-    // past either end of the recording.
+    // player is told once, SEEK_QUIET after the last request, whatever has
+    // been asked for in between. A wheel turned fast makes dozens of events a
+    // frame and a key held down sixty a second, and every one of them is a
+    // seek the player would start and abandon -- on a recording that is not
+    // all in the browser yet, each a new request for the rest of the file.
+    // Never past either end of the recording.
     seekTo(seconds) {
       const span = this.span();
       if (!span) return;
@@ -1387,16 +1401,35 @@ export default {
 
       this.seekPending = to;
 
-      if (this.seekFrame === null) {
-        this.seekFrame = requestAnimationFrame(() => {
-          this.seekFrame = null;
+      clearTimeout(this.seekTimer);
+      this.seekTimer = setTimeout(() => this.commitSeek(), SEEK_QUIET);
+    },
 
-          const target = this.seekPending;
-          this.seekPending = null;
+    // The wait is over: tell the player.
+    commitSeek() {
+      this.seekTimer = null;
 
-          if (this.video && target !== null) this.video.currentTime = target;
-        });
-      }
+      const target = this.seekPending;
+      this.seekPending = null;
+
+      if (this.video && target !== null) this.video.currentTime = target;
+    },
+
+    // Whatever has been asked for and not yet sent goes now, for what is about
+    // to read the player's position and has to find it where the reader put it.
+    flushSeek() {
+      if (this.seekTimer === null) return;
+
+      clearTimeout(this.seekTimer);
+      this.commitSeek();
+    },
+
+    // A deliberate jump of its own (a click) goes ahead of any move still
+    // waiting, which would otherwise land after it and take the player back.
+    dropSeek() {
+      clearTimeout(this.seekTimer);
+      this.seekTimer = null;
+      this.seekPending = null;
     },
 
     onKey(event) {
