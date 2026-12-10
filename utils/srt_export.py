@@ -28,6 +28,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 from nicegui import ui
@@ -40,6 +41,17 @@ from utils.export_zip import prepare_zip
 from utils.helpers import sanitize_filename
 from utils.recording_api import ORIGINAL_PREFIX
 from utils.settings import get_settings
+from utils.speaker_stats import (
+    ABOUT_HEADING,
+    TABLE_HEADERS,
+    editor_statistics,
+    notes,
+    statistics_csv,
+    statistics_text,
+    statistics_title,
+    table_rows,
+    totals_lines,
+)
 from utils.srt_pauses import (
     PAUSE_NOTATIONS,
     PAUSE_THRESHOLDS,
@@ -358,6 +370,267 @@ RTF_COMMENT_INITIALS = settings.SERVICE_INITIALS
 
 
 
+# Speaker statistics (#215) are an option of a transcription's export, off
+# unless asked for. In a text or an RTF document they are a section at the end;
+# the formats that are data -- JSON, CSV, TSV -- keep to what they are, and the
+# statistics are a CSV file of their own beside them.
+STATISTICS_EMBEDDED = ("txt", "rtf")
+STATISTICS_BESIDE = ("json", "csv", "tsv")
+STATISTICS_FORMATS = STATISTICS_EMBEDDED + STATISTICS_BESIDE
+STATISTICS_SUFFIX = ".speaker-statistics.csv"
+
+
+def statistics_note(fmt: str, bulk: bool, stem: str) -> str:
+    """
+    What the option does for a format, for the line under its checkbox.
+    """
+
+    if fmt in STATISTICS_EMBEDDED:
+        note = "Added at the end of the document."
+    else:
+        name = "the file's name" if bulk else stem
+        note = (
+            f"Saved as a separate CSV file, {name}{STATISTICS_SUFFIX}, "
+            "downloaded with the export in a ZIP file."
+        )
+
+    return note
+
+
+def statistics_file_name(main_name: str, taken: set) -> str:
+    """
+    The name of the statistics file that goes with an exported file: its name
+    without the extension and ".speaker-statistics.csv", a number added if the
+    name is taken -- two files in one ZIP never share a name.
+    """
+
+    stem = Path(main_name).stem
+    name = f"{stem}{STATISTICS_SUFFIX}"
+    number = 1
+
+    while name in taken:
+        number += 1
+        name = f"{stem}.speaker-statistics_{number}.csv"
+
+    return name
+
+
+def statistics_sidecar(editor, main_name: str, taken: set) -> tuple:
+    """
+    (name, bytes) of the statistics file for an editor's export: a CSV, for
+    every format that has one beside it.
+    """
+
+    return (
+        statistics_file_name(main_name, taken),
+        statistics_csv(editor_statistics(editor)).encode("utf-8"),
+    )
+
+
+# The statistics in an RTF document are tables, the same two the dialog shows:
+# a row per speaker and one for the whole transcript, and the figures of the
+# transcript as a whole. Widths are in twips (1/20 point). Pages draws an RTF
+# table in its own way whatever the file says (its own grid and shading, its
+# own padding) and nothing that was tried changes that; what the file can do
+# is leave the figures only the room they need, so the speaker's name, which is
+# what can be long, has the rest. A text of 8600 fits what Pages has for text on
+# a document that names no paper size (Word's A4 has 9070).
+RTF_TABLE_SIZE = 7.5
+RTF_TABLE_HEAD_SIZE = 7
+RTF_TEXT_WIDTH = 8600
+RTF_CELL_PADDING = 140
+RTF_NAME_MINIMUM = 1300
+
+
+def rtf_width(text: str, points: float) -> int:
+    """
+    About how wide a text is in Arial at a size, in twips. A rough
+    estimate, high for letters it does not know, used to size the columns.
+    """
+
+    total = 0.0
+
+    for ch in text:
+        if ch in "ijl.,;:'!|ft  ":
+            total += 0.3
+        elif ch in "mwMW@":
+            total += 0.85
+        elif ch.isdigit():
+            total += 0.56
+        elif ch.isascii() and ch.isupper():
+            total += 0.72
+        elif ch.isascii():
+            total += 0.55
+        else:
+            total += 0.75
+
+    return round(total * points * 20)
+
+
+def rtf_column_widths(headers: list, rows: list) -> tuple:
+    """
+    The widths of the speakers' table: each figure's column as wide as its
+    widest cell needs (a header may break between words, so its widest word;
+    the closing row is bold, which is wider) and the room that is left for
+    the first column, the speaker's name. The columns are worked out from
+    what is in them, so a transcript with thousands of words gets a wider
+    column for them. If the figures leave less than RTF_NAME_MINIMUM for the
+    name they are narrowed in proportion.
+    """
+
+    closing = len(rows) - 1
+    widths = []
+
+    for column in range(1, len(headers)):
+        need = max(
+            rtf_width(word, RTF_TABLE_HEAD_SIZE) * 1.1
+            for word in headers[column].split(" ")
+        )
+
+        for number, cells in enumerate(rows):
+            wide = rtf_width(cells[column], RTF_TABLE_SIZE)
+            need = max(need, wide * (1.1 if number == closing else 1.0))
+
+        widths.append(int(-(-(need + RTF_CELL_PADDING) // 10) * 10))
+
+    room = RTF_TEXT_WIDTH - RTF_NAME_MINIMUM
+
+    if sum(widths) > room:
+        widths = [width * room // sum(widths) for width in widths]
+
+    return (RTF_TEXT_WIDTH - sum(widths), *widths)
+
+
+def rtf_even_widths(count: int) -> tuple:
+    """
+    The widths of a table of equal columns that fills the text.
+    """
+
+    return (RTF_TEXT_WIDTH // count,) * count
+
+
+def rtf_table_row(
+    cells: list,
+    widths: tuple,
+    header: bool = False,
+    bold: bool = False,
+    last: bool = False,
+    right: bool = True,
+) -> str:
+    """
+    One row of an RTF table. The first cell is left-aligned and the others
+    right-aligned, as figures are (all left-aligned with `right=False`). A
+    header row repeats on a new page and has a line under it, the closing row
+    a line over it, the others a thin line under them; every row but the last
+    is kept on the page with the next, so a table is not torn apart. A row
+    names only the line it has: giving the other sides as none (brdrnil) or
+    setting a cell's padding was tried and made Word draw a grid and cut
+    the figures.
+    """
+
+    out = [r"\trowd\trgaph40\trleft0\trkeep"]
+
+    if header:
+        out.append(r"\trhdr")
+
+    if header:
+        border = r"\clbrdrb\brdrs\brdrw15"
+    elif bold:
+        border = r"\clbrdrt\brdrs\brdrw15"
+    else:
+        border = r"\clbrdrb\brdrs\brdrw5"
+
+    position = 0
+
+    for width in widths:
+        position += width
+        out.append(rf"\clvertalb{border}\cellx{position}")
+
+    size = f"\\fs{round(RTF_TABLE_HEAD_SIZE * 2)}" if header else f"\\fs{round(RTF_TABLE_SIZE * 2)}"
+    keep = "" if last else r"\keepn"
+
+    for number, text in enumerate(cells):
+        align = r"\qr" if right and number else r"\ql"
+        body = rtf_text(text)
+
+        if header or bold:
+            body = r"{\b " + body + "}"
+
+        out.append(rf"\pard\intbl{keep}{align}\sb30\sa30{size} {body}\cell ")
+
+    out.append(r"\row ")
+
+    return "".join(out)
+
+
+def rtf_statistics(stats, filename: Optional[str] = None) -> str:
+    """
+    The statistics (utils/speaker_stats) as a section of an RTF document: a
+    heading, the table of the speakers and the whole transcript with the
+    dialog's own cells (table_rows), the figures of the transcript as a
+    whole in a table of their own, and the notes. It is all English and
+    names, in a document of any language, so it is left out of the spelling
+    check and marked as English. It starts a page of its own, with the name of
+    the file in its heading.
+    """
+
+    rows = table_rows(stats)
+    last = len(rows) - 1
+    headers = list(TABLE_HEADERS)
+    widths = rtf_column_widths(headers, rows)
+    out = [
+        # On a page of its own at the end, so that it is always the same
+        # place and the tables are not split from the transcript by chance.
+        # A hard \page: LibreOffice leaves \pagebb (page break before) out.
+        r"\page "
+        + rf"\pard\f0\fs20\lang{RTF_ENGLISH}\sb0\sa120\keepn "
+        + r"{\b "
+        + rtf_text(statistics_title(filename))
+        + r"}\par "
+    ]
+
+    out.append(rtf_table_row(headers, widths, header=True))
+
+    for number, cells in enumerate(rows):
+        out.append(
+            rtf_table_row(
+                cells,
+                widths,
+                bold=number == last,
+                last=number == last,
+            )
+        )
+
+    # A table must be followed by a paragraph, or the next one joins it.
+    out.append(r"\pard\fs12\sb0\sa0\par ")
+
+    # The figures of the whole transcript: what they are, and under it the
+    # figures, in equal columns.
+    lines = totals_lines(stats)
+    even = rtf_even_widths(len(lines))
+
+    out.append(
+        rtf_table_row([name for name, _ in lines], even, header=True, right=False)
+    )
+    out.append(
+        rtf_table_row([value for _, value in lines], even, last=True, right=False)
+    )
+
+    out.append(r"\pard\fs12\sb0\sa0\par ")
+    out.append(
+        r"\pard\f0\fs20\sb240\sa60\keepn {\b "
+        + rtf_text(ABOUT_HEADING)
+        + r"}\par "
+    )
+
+    for line_of_text in notes(stats):
+        out.append(
+            r"\pard\f0\fs18\li284\sa60 " + rtf_text(line_of_text) + r"\par "
+        )
+
+    return r"{\noproof " + "".join(out) + "}"
+
+
 def download_originals(originals: list[tuple[str, str]]) -> None:
     """
     Download the originals in `originals` ((filename, uuid) pairs): one on
@@ -503,7 +776,9 @@ class ExportMixin:
         """
         Whether uncertain words can be marked in the export: some
         transcription in it has the scores the editor flags them by. A bulk
-        export fetches no word data, so there it is not offered.
+        export has no word data until it is fetched, which the dialog does
+        only when uncertain words (or the statistics) are chosen, so it
+        offers the choice for any transcriptions and does not use this.
         """
 
         return any(
@@ -572,6 +847,7 @@ class ExportMixin:
         edits: bool = False,
         comments: bool = False,
         uncertain: Optional[str] = None,
+        statistics: bool = False,
         pauses: Optional[dict] = None,
         inline_pauses: Optional[dict] = None,
     ) -> str:
@@ -598,6 +874,8 @@ class ExportMixin:
         the spelling check; without a language nothing is marked, and a clean
         export is what it always was.
 
+        `statistics` adds the speaker statistics (utils/speaker_stats.py) as a
+        section at the end. Off by default, and never in subtitles.
         `pauses` is what to write between paragraphs, by the index of the one
         that follows the pause (srt_pauses.pause_labels); none by default.
         `inline_pauses` is what to write inside a paragraph, by its index: the
@@ -611,6 +889,7 @@ class ExportMixin:
         if self.data_format == "srt":
             highlights = edits = comments = False
             uncertain = None
+            statistics = False
             pauses = None
             inline_pauses = None
 
@@ -799,7 +1078,14 @@ class ExportMixin:
         else:
             rtf_content += rf"\pard\f0\fs20{lang} "
 
-        rtf_content += "".join(parts) + "}"
+        rtf_content += "".join(parts)
+
+        if statistics:
+            rtf_content += rtf_statistics(
+                editor_statistics(self), getattr(self, "filename", None)
+            )
+
+        rtf_content += "}"
 
         return rtf_content
 
@@ -1135,9 +1421,17 @@ class ExportMixin:
                                     .classes("w-full")
                                     .props("outlined dense")
                                 )
+                                # In a bulk export the scores are not known
+                                # until the word data is fetched, which is
+                                # done only if this is chosen (see exp), so
+                                # it is offered for any transcriptions.
                                 rtf_uncertain.set_visibility(
                                     self.rtf_uncertain_available(
                                         [editor for _, editor in bulk_editors or []]
+                                    )
+                                    or any(
+                                        editor.data_format != "srt"
+                                        for _, editor in bulk_editors or []
                                     )
                                 )
                                 ui.separator()
@@ -1225,6 +1519,32 @@ class ExportMixin:
                                     "Escape non-ASCII characters", value=False
                                 )
                                 ui.separator()
+
+                            # Speaker statistics: transcriptions only, and off
+                            # unless asked for -- an export is the transcript
+                            # and nothing else until it is told otherwise.
+                            stats_section = stats_incl = stats_note = None
+
+                            if self.data_format != "srt":
+                                stats_section = ui.column().classes("w-full gap-2")
+                                with stats_section:
+                                    ui.label("Speaker statistics").classes(
+                                        "text-subtitle1 font-semibold"
+                                    ).props("role=heading aria-level=3")
+                                    stats_incl = ui.checkbox(
+                                        "Include speaker statistics", value=False
+                                    )
+                                    stats_note = ui.label("").classes(
+                                        "text-caption"
+                                    ).style(
+                                        "color: var(--color-text-muted); margin-top: -8px;"
+                                    )
+                                    # What it does for the format chosen, read
+                                    # with the checkbox as its description.
+                                    stats_incl.props(
+                                        f"aria-describedby=c{stats_note.id}"
+                                    )
+                                    ui.separator()
 
                             # Pauses between paragraphs (#202): written into
                             # the text where asked for and nowhere else, so
@@ -1362,6 +1682,18 @@ class ExportMixin:
                             ]
                             if pause_fmt is not None:
                                 pause_fmt.visible = current_fmt != "json"
+
+                            if stats_section is not None:
+                                stats_section.visible = (
+                                    current_fmt in STATISTICS_FORMATS
+                                )
+                                stats_note.set_text(
+                                    statistics_note(
+                                        current_fmt,
+                                        is_bulk,
+                                        Path(filename).stem,
+                                    )
+                                )
 
                         fmt.on(
                             "update:model-value", lambda: update_options_visibility()
@@ -1623,6 +1955,13 @@ class ExportMixin:
                             if len(self.captions) > 5:
                                 out += f"\n\n... {len(self.captions)-5} more captions"
 
+                            # The preview says nothing of the speaker statistics:
+                            # it showed a line in brackets ("Added at the end of the
+                            # document.", or that a CSV file goes with the export)
+                            # that told the reader nothing the checkbox's own note
+                            # does not, and not what the statistics are. What the
+                            # option does is said under its checkbox, and only there.
+
                             import html
 
                             prev.set_content(html.escape(out).replace("\n", "<br>"))
@@ -1693,6 +2032,10 @@ class ExportMixin:
                             "outline color=black"
                         )
 
+                        # The files whose word timings were asked for already,
+                        # so a second click does not ask again.
+                        words_asked: set = set()
+
                         async def exp(to_drive: bool = False):
                             try:
 
@@ -1729,6 +2072,70 @@ class ExportMixin:
                                         parts.append(fmt_ts(cap.end_time, ts_fmt.value))
                                     return " - ".join(parts) if parts else ""
 
+                                # Asked for, and in a format that has a place
+                                # for it (the section's visibility says so).
+                                want_stats = bool(
+                                    stats_incl is not None
+                                    and stats_section.visible
+                                    and stats_incl.value
+                                )
+
+                                # What a bulk export has not got: the word
+                                # timings of its files. Fetched here, and only
+                                # if what is chosen needs them -- the speaker
+                                # statistics (speaking time is worked out from
+                                # the words, as in one file's export),
+                                # uncertain words or pauses (a pause is worked
+                                # out from the words' times, inside a paragraph
+                                # and between two, as in the editor) -- and
+                                # never for the sake of having them.
+                                wants_pauses = bool(
+                                    pause_incl is not None
+                                    and pause_section.visible
+                                    and pause_incl.value
+                                )
+                                wants_uncertain = bool(
+                                    fmt.value == "rtf"
+                                    and rtf_uncertain.visible
+                                    and rtf_uncertain.value != "off"
+                                )
+
+                                if is_bulk and (
+                                    want_stats or wants_uncertain or wants_pauses
+                                ):
+                                    from utils.common import fetch_word_timings
+
+                                    pending = [
+                                        beditor
+                                        for _, beditor in bulk_editors
+                                        if beditor.data_format != "srt"
+                                        and id(beditor) not in words_asked
+                                    ]
+
+                                    if pending:
+                                        ui.notify(
+                                            "Fetching word timings for the export.",
+                                            type="info",
+                                            timeout=3000,
+                                        )
+
+                                    for beditor in pending:
+                                        words_asked.add(id(beditor))
+                                        beditor.load_words(
+                                            await fetch_word_timings(beditor.uuid)
+                                        )
+
+                                    if wants_uncertain and not any(
+                                        beditor.has_confidence
+                                        for _, beditor in bulk_editors
+                                        if beditor.data_format != "srt"
+                                    ):
+                                        ui.notify(
+                                            "None of the files has word scores, "
+                                            "so no uncertain words are marked.",
+                                            type="warning",
+                                        )
+
                                 def export_one(editor):
                                     """
                                     Export a single editor to string content.
@@ -1763,6 +2170,7 @@ class ExportMixin:
                                                 and rtf_uncertain.value != "off"
                                                 else None
                                             ),
+                                            statistics=want_stats,
                                             pauses=pause_marks(editor),
                                             inline_pauses=pause_inline(editor),
                                         )
@@ -1810,6 +2218,12 @@ class ExportMixin:
 
                                             parts.append(p)
                                         c = sep_str.join(parts)
+
+                                        if want_stats:
+                                            c += "\n\n\n" + statistics_text(
+                                                editor_statistics(editor),
+                                                getattr(editor, "filename", None),
+                                            )
                                     elif fmt.value == "csv":
                                         q = csv_qt.value or '"'
                                         d = csv_delim.value or ","
@@ -1999,6 +2413,17 @@ class ExportMixin:
                                             seen_names[base_name] = 0
 
                                         files.append((base_name, content.encode("utf-8")))
+
+                                        if want_stats and chosen_fmt in STATISTICS_BESIDE:
+                                            # Its name counts as taken for the
+                                            # files still to come, too.
+                                            beside = statistics_sidecar(
+                                                beditor,
+                                                base_name,
+                                                set(seen_names) | {n for n, _ in files},
+                                            )
+                                            seen_names[beside[0]] = 0
+                                            files.append(beside)
                                 else:
                                     files = [
                                         (
@@ -2006,6 +2431,13 @@ class ExportMixin:
                                             export_one(self).encode("utf-8"),
                                         )
                                     ]
+
+                                    if want_stats and chosen_fmt in STATISTICS_BESIDE:
+                                        files.append(
+                                            statistics_sidecar(
+                                                self, files[0][0], {files[0][0]}
+                                            )
+                                        )
                             except Exception as e:
                                 ui.notify(f"Export failed: {str(e)}", type="negative", timeout=None, close_button="Close")
                                 return
