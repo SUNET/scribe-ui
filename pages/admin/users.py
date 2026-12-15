@@ -21,11 +21,12 @@ The user administration page.
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 
-from nicegui import ui
+from nicegui import app, ui
 from utils.common import page_init
 from utils.styles import default_styles
 from utils.helpers import (
@@ -44,25 +45,34 @@ from utils.token import (
 settings = get_settings()
 
 
-def format_last_login(value) -> str:
+def reader_zone() -> tuple[ZoneInfo | timezone, str]:
+    """The reader's own time zone (the one the user page shows), UTC if it
+    is missing or not one the system knows."""
+    name = app.storage.user.get("timezone", "UTC")
+
+    try:
+        return ZoneInfo(name), name
+    except Exception:
+        return timezone.utc, "UTC"
+
+
+def format_last_login(value, zone: ZoneInfo | timezone = timezone.utc) -> str:
     """The backend's UTC ISO 8601 ("2026-12-15T10:23:01.123456Z") as
-    "2026-12-15 10:23", or "Never" when there is none."""
+    "2026-12-15 11:23" in the reader's zone, or "Never" when there is none."""
     if not value:
         return "Never"
 
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime(
-            "%Y-%m-%d %H:%M"
-        )
+        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
         return str(value)
 
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
 
-# The search and the filters run in the browser, over the rows it already
-# has: with thousands of users, sending them again on every key would be
-# slow. The table's filter is a JSON string of what is asked for; this
-# replaces Quasar's own filter (which only knows a search string) and also
-# says how many users are shown, in the page's status line.
+    return when.astimezone(zone).strftime("%Y-%m-%d %H:%M")
+
+
 FILTER_METHOD = """(rows, terms, cols, getCellValue) => {
     let asked;
     try { asked = JSON.parse(terms); } catch (error) { asked = { q: terms }; }
@@ -114,6 +124,8 @@ async def users() -> None:
 
     ui.add_head_html(default_styles)
 
+    zone, zone_name = reader_zone()
+
     try:
         res = httpx.get(
             settings.API_URL + "/api/v1/admin/users", headers=get_auth_header()
@@ -132,7 +144,11 @@ async def users() -> None:
                 if user.get("manually_activated") or user.get("manually_deactivated")
                 else "Auto"
             )
-            user["last_login_display"] = format_last_login(user.get("last_login"))
+            # The backend sends UTC; shown in the reader's zone. last_login stays
+            # raw: that is what the column sorts on.
+            user["last_login_display"] = format_last_login(
+                user.get("last_login"), zone
+            )
             groups = user.get("groups")
             user["group_list"] = (
                 [str(group) for group in groups]
@@ -221,7 +237,7 @@ async def users() -> None:
             },
             {
                 "name": "last_login",
-                "label": "Last login (UTC)",
+                "label": f"Last login ({zone_name})",
                 "field": "last_login_display",
                 "align": "left",
                 "sortable": True,

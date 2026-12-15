@@ -298,11 +298,29 @@ class TestTheSameWordsOnTheEditGroupPage:
 
 
 class TestLastLogin:
-    def test_formatted_in_utc_without_seconds(self):
+    def test_shown_in_the_readers_zone(self):
+        from zoneinfo import ZoneInfo
+
         from pages.admin.users import format_last_login
 
-        assert format_last_login("2026-12-15T10:23:01.123456Z") == "2026-12-15 10:23"
-        assert format_last_login("2026-12-15T10:23:01Z") == "2026-12-15 10:23"
+        value = "2026-12-15T10:23:01.123456Z"
+        assert format_last_login(value) == "2026-12-15 10:23"
+        assert format_last_login(value, ZoneInfo("Europe/Stockholm")) == "2026-12-15 11:23"
+        assert format_last_login(value, ZoneInfo("Asia/Tokyo")) == "2026-12-15 19:23"
+
+    def test_summer_time_follows_the_zone(self):
+        from zoneinfo import ZoneInfo
+
+        from pages.admin.users import format_last_login
+
+        assert format_last_login("2026-07-01T10:00:00Z", ZoneInfo("Europe/Stockholm")) == "2026-07-01 12:00"
+
+    def test_a_value_without_a_zone_is_taken_as_utc(self):
+        from zoneinfo import ZoneInfo
+
+        from pages.admin.users import format_last_login
+
+        assert format_last_login("2026-12-15 10:23:01", ZoneInfo("Europe/Stockholm")) == "2026-12-15 11:23"
 
     def test_never_when_missing_and_the_text_when_unreadable(self):
         from pages.admin.users import format_last_login
@@ -311,13 +329,26 @@ class TestLastLogin:
         assert format_last_login("") == "Never"
         assert format_last_login("garbage") == "garbage"
 
-    def test_the_column_sorts_on_the_iso_value_not_the_words_shown(self):
+    def test_the_zone_is_the_one_on_the_user_page_and_utc_if_unknown(self):
+        from unittest.mock import patch
+
+        from pages.admin.users import reader_zone
+
+        with patch("pages.admin.users.app") as app:
+            app.storage.user = {"timezone": "Europe/Stockholm"}
+            assert reader_zone()[1] == "Europe/Stockholm"
+            app.storage.user = {"timezone": "Not/AZone"}
+            assert reader_zone()[1] == "UTC"
+            app.storage.user = {}
+            assert reader_zone()[1] == "UTC"
+
+    def test_the_column_names_the_zone_and_sorts_on_the_iso_value(self):
         column = PAGE[PAGE.index('"name": "last_login",') :]
         column = column[: column.index("},")]
+        assert 'f"Last login ({zone_name})"' in column
         assert '"field": "last_login_display"' in column
         assert '"sortable": True' in column
         assert "rowA.last_login" in column and "rowB.last_login" in column
-        assert "(UTC)" in column
 
     def test_the_card_on_a_phone_has_it_too(self):
         item = PAGE[PAGE.index('"item",') :]
