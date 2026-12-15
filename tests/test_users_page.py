@@ -295,3 +295,30 @@ class TestTheSameWordsOnTheEditGroupPage:
         assert 'user["active"] = "Enabled" if user.get("active", True) else "Disabled"' in edit
         assert '"name": "active",\n                    "label": "Status",' in edit
         assert '"label": "Active"' not in groups
+
+
+class TestLastLogin:
+    def test_formatted_in_utc_without_seconds(self):
+        from pages.admin.users import format_last_login
+
+        assert format_last_login("2026-12-15T10:23:01.123456Z") == "2026-12-15 10:23"
+        assert format_last_login("2026-12-15T10:23:01Z") == "2026-12-15 10:23"
+
+    def test_never_when_missing_and_the_text_when_unreadable(self):
+        from pages.admin.users import format_last_login
+
+        assert format_last_login(None) == "Never"
+        assert format_last_login("") == "Never"
+        assert format_last_login("garbage") == "garbage"
+
+    def test_the_column_sorts_on_the_iso_value_not_the_words_shown(self):
+        column = PAGE[PAGE.index('"name": "last_login",') :]
+        column = column[: column.index("},")]
+        assert '"field": "last_login_display"' in column
+        assert '"sortable": True' in column
+        assert "rowA.last_login" in column and "rowB.last_login" in column
+        assert "(UTC)" in column
+
+    def test_the_card_on_a_phone_has_it_too(self):
+        item = PAGE[PAGE.index('"item",') :]
+        assert "props.row.last_login_display" in item
