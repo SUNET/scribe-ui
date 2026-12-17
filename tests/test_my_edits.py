@@ -842,6 +842,10 @@ class TestHoverMessages:
     changed this word" into it.
     """
 
+    # Not a hover message: the pause marker drawn between two words (#202) is
+    # meant to be seen, and is guarded in tests/test_pause_display.py.
+    VISIBLE_BY_DESIGN = {".transcript-text span[data-pause-after]::after"}
+
     def selectors_where(self, needle: str) -> set:
         return selectors_where(needle)
 
@@ -849,7 +853,7 @@ class TestHoverMessages:
         generated = {
             selector
             for selector in self.selectors_where("content: attr(")
-            if selector.endswith("::after")
+            if selector.endswith("::after") and selector not in self.VISIBLE_BY_DESIGN
         }
         hidden = self.selectors_where("visibility: hidden")
 
@@ -863,7 +867,7 @@ class TestHoverMessages:
         generated = {
             selector
             for selector in self.selectors_where("content: attr(")
-            if selector.endswith("::after")
+            if selector.endswith("::after") and selector not in self.VISIBLE_BY_DESIGN
         }
         positioned = self.selectors_where("position: absolute")
 
