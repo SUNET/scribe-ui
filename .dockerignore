@@ -1,0 +1,28 @@
+# Secrets and local state: never part of the image.
+.env
+.env*
+*.env
+.nicegui/
+
+# Version control, CI and editor/tool state.
+.git/
+.github/
+.gitignore
+.ruff_cache/
+.pytest_cache/
+.coverage
+.claude/
+
+# Local environment: the image installs its own.
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+
+# Not needed to run the app.
+tests/
+Dockerfile
+.dockerignore
+AGENTS.md
+CLAUDE.md
