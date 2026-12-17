@@ -557,7 +557,7 @@ def create() -> None:
                         )
                         validation_skip.set_visibility(False)
                     ui.element("div").props(
-                        'id=srt-transcript-panel tabindex=-1'
+                        'id=srt-transcript-panel tabindex=-1 role=group'
                         ' aria-label="Transcript"'
                     ).style(
                         "position: absolute; width: 0; height: 0;"
@@ -593,7 +593,7 @@ def create() -> None:
                             "click", lambda: transcript.focus_caret()
                         )
                         ui.element("div").props(
-                            'id=srt-player-panel tabindex=-1'
+                            'id=srt-player-panel tabindex=-1 role=group'
                             ' aria-label="Video and settings"'
                         ).style(
                             "position: absolute; width: 0; height: 0;"
