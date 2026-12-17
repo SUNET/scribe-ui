@@ -2247,6 +2247,12 @@ theme_styles = """
         margin-top: 0.25rem;
         color: var(--color-text-secondary);
     }
+    /* The count and what the online ones are doing, one sentence in two
+       elements (only the first is a live region). */
+    .health-count-part {
+        display: inline;
+        white-space: pre-wrap;
+    }
     .health-controls {
         display: flex;
         flex-wrap: wrap;
@@ -2383,6 +2389,50 @@ theme_styles = """
             border-color: CanvasText;
         }
     }
+    /* The state pills in a row: what the GPUs are doing, then whether the
+       worker is up. Working a filled dot (amber) and Idle a ring (blue), so
+       they differ without the colour; the words are beside them. */
+    .health-states {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+    }
+    .health-state.is-working {
+        background: color-mix(in srgb, #b45309 12%, transparent);
+        color: #92400e;
+    }
+    .health-state.is-working .health-dot {
+        background: #b45309;
+    }
+    .health-state.is-idle {
+        background: color-mix(in srgb, #1d4ed8 12%, transparent);
+        color: #1e40af;
+    }
+    .health-state.is-idle .health-dot {
+        border: 2px solid #1d4ed8;
+    }
+    .body--dark .health-state.is-working {
+        color: #fcd34d;
+    }
+    .body--dark .health-state.is-working .health-dot {
+        background: #fbbf24;
+    }
+    .body--dark .health-state.is-idle {
+        color: #93c5fd;
+    }
+    .body--dark .health-state.is-idle .health-dot {
+        border-color: #60a5fa;
+    }
+    @media (forced-colors: active) {
+        .health-state.is-working .health-dot {
+            background: CanvasText;
+            forced-color-adjust: none;
+        }
+        .health-state.is-idle .health-dot {
+            border-color: CanvasText;
+        }
+    }
     .health-last {
         margin-top: -0.375rem;
         min-height: 1.5em;
@@ -2450,16 +2500,29 @@ theme_styles = """
         padding: 0;
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.5rem;
+        /* No gap between rows: the tiles' own rows are in it (below), and
+           the space between one row of tiles and the next is the tiles'
+           margin, which the list's margin takes back at the foot. */
+        column-gap: 0.5rem;
+        row-gap: 0;
+        margin-bottom: -0.5rem;
     }
     @container (max-width: 24rem) {
         .health-figures {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
+    /* Each tile takes three rows of the list's grid (label, figure, trend
+       line) and shares them with the tiles beside it: a label that wraps
+       to two lines ("GPU memory" in a narrow card) makes the row's label
+       row taller for every tile, so the figures and the trend lines stay
+       level. */
     .health-figures li {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+        margin-bottom: 0.5rem;
         min-width: 0;
         padding: 0.375rem 0.5rem;
         border: 1px solid color-mix(in srgb, var(--color-border-subtle) 45%, transparent);
@@ -2469,7 +2532,8 @@ theme_styles = """
         font-size: 0.75rem;
         font-weight: 600;
         color: var(--color-text-secondary);
-        overflow-wrap: anywhere;
+        /* Between the words: "GPU memory" on two lines, never "memo-ry". */
+        overflow-wrap: break-word;
     }
     .health-figure-value {
         font-size: 1.25rem;

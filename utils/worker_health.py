@@ -45,6 +45,11 @@ from typing import Optional
 OFFLINE_AFTER = 30
 # The charts' window, as in the team's Grafana.
 WINDOW = 30 * 60
+# A worker is idle once every one of its GPUs has read 0 % (use and memory)
+# for this long without a break: three posts. One reading above 0 % and it
+# is working at once. So a queue of jobs, where the figures fall to nought
+# between one and the next, does not make the page flicker.
+IDLE_AFTER = 30
 # Workers not heard from for this long are put away, under a heading of
 # their own: someone would have acted on them long before.
 PUT_AWAY_AFTER = 24 * 3600
@@ -224,16 +229,17 @@ def arranged(workers: list, now: float) -> tuple:
     return shown, away
 
 
-def count_line(shown: list) -> str:
+def count_head(shown: list) -> str:
     """
     How many are offline and online, the offline first, always with the
-    number: "1 worker online.", "3 workers offline.", "1 offline, 2 online."
-    Never "all" or "the worker": the page knows only the workers heard from
-    in the last 24 hours, which need not be all there are.
+    number, without a full stop: "1 worker online", "3 workers offline",
+    "1 offline, 2 online". Never "all" or "the worker": the page knows only
+    the workers heard from in the last 24 hours, which need not be all there
+    are.
     """
 
     if not shown:
-        return "No worker has been heard from in the last 24 hours."
+        return "No worker has been heard from in the last 24 hours"
 
     offline = sum(1 for w in shown if not w.online)
     online = len(shown) - offline
@@ -242,12 +248,42 @@ def count_line(shown: list) -> str:
         return f"{n} worker{'' if n == 1 else 's'}"
 
     if not offline:
-        return f"{workers(online)} online."
+        return f"{workers(online)} online"
 
     if not online:
-        return f"{workers(offline)} offline."
+        return f"{workers(offline)} offline"
 
-    return f"{offline} offline, {online} online."
+    return f"{offline} offline, {online} online"
+
+
+def count_line(shown: list) -> str:
+    """The count as a sentence: "1 worker online.", "1 offline, 2 online."."""
+
+    return count_head(shown) + "."
+
+
+def activity_tail(shown: list, now: float) -> str:
+    """
+    What the online workers are doing, in brackets after the count and
+    ending the sentence: " (1 working, 3 idle).", " (5 idle).", " (idle)."
+    for the only worker online; just "." where no online worker has a state.
+    The brackets say these are the online workers divided, not more
+    workers: "4 online (1 working, 3 idle)". A figure of nought is left out.
+    Workers with no state (no GPU figure) are in the count but not here.
+    """
+
+    states = [activity(w, now) for w in shown if w.online]
+    working, idle = states.count("working"), states.count("idle")
+
+    if not working and not idle:
+        return "."
+
+    if len(states) == 1:
+        return f" ({'working' if working else 'idle'})."
+
+    parts = [f"{n} {word}" for n, word in ((working, "working"), (idle, "idle")) if n]
+
+    return f" ({', '.join(parts)})."
 
 
 def ago(seconds: float) -> str:
@@ -283,6 +319,51 @@ def gpu_value(reading: Reading, index: int, what: str) -> Optional[float]:
             return getattr(gpu, what)
 
     return None
+
+
+def busy(reading: Reading) -> Optional[bool]:
+    """
+    Whether any GPU in a reading is above 0 %, in use or in memory, as the
+    page shows the figures (to the whole per cent: 0.4 % is "0 %"). None
+    where the reading has no GPU figure at all.
+    """
+
+    figures = [
+        figure
+        for gpu in reading.gpus
+        for figure in (gpu.use, gpu.memory)
+        if figure is not None
+    ]
+
+    if not figures:
+        return None
+
+    return any(round(figure) > 0 for figure in figures)
+
+
+def activity(worker: Worker, now: float) -> Optional[str]:
+    """
+    "working" if any GPU of an online worker read above 0 % in the last
+    IDLE_AFTER seconds, "idle" if they all read 0 % throughout; None for an
+    offline worker (what it is doing is not known) and for one that has
+    posted no GPU figure in that time (a worker without a GPU, or a reading
+    that could not be read). Only the GPUs say: the CPU is the whole
+    server's, and a server's GPUs are shown as workers of their own.
+    """
+
+    if not worker.online:
+        return None
+
+    seen = [
+        state
+        for state in (busy(r) for r in worker.readings if r.seen > now - IDLE_AFTER)
+        if state is not None
+    ]
+
+    if not seen:
+        return None
+
+    return "working" if any(seen) else "idle"
 
 
 def peak(readings: list, value) -> Optional[tuple]:

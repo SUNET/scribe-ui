@@ -23,6 +23,7 @@ from datetime import timezone
 
 import pytest
 
+from pages.admin.health import ACTIVITY_WORDS, activity_pill, summary_sentence
 from utils import worker_health as wh
 from utils.line_chart import GAP, LINE_CHART_STYLES, READOUT, STYLES, line_chart, runs, sparkline, time_marks
 
@@ -318,7 +319,7 @@ class TestThePage:
         assert ".health-card:has(> details.health-more[open]) .health-sentence {" in STYLESHEET
 
     def test_the_count_is_said_once_when_it_changes(self):
-        assert 'count = ui.label("").classes("health-count").props("role=status")' in PAGE
+        assert 'count = ui.label("").classes("health-count-part").props("role=status")' in PAGE
         assert "if count.text != line:" in PAGE
 
     def test_headings(self):
@@ -359,3 +360,200 @@ class TestThePage:
         assert ".health-card.is-offline {\n        border-color: var(--color-status-error-border);" in STYLESHEET
         assert "grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));" in STYLESHEET
         assert "align-items: start;" in STYLESHEET[STYLESHEET.index("    .health-grid {") :][:300]
+
+
+def gpu(use=0, memory_used=0, index=0):
+    return {"index": index, "name": "GPU", "memory_used": memory_used, "memory_total": 81920, "utilization": use}
+
+
+def worker_of(readings, now=NOW):
+    """A worker whose readings are [(seconds ago, [gpu dicts])], oldest first."""
+
+    (worker,) = wh.workers_of({"w": [sample(now - ago, gpus=gpus) for ago, gpus in readings]}, now)
+
+    return worker
+
+
+class TestWorkingAndIdle:
+    def test_any_gpu_above_nought_is_working_at_once(self):
+        worker = worker_of([(33, [gpu()]), (23, [gpu()]), (13, [gpu()]), (3, [gpu(use=5)])])
+
+        assert wh.activity(worker, NOW) == "working"
+
+    def test_the_gpus_memory_alone_is_working(self):
+        worker = worker_of([(13, [gpu()]), (3, [gpu(memory_used=8192)])])  # 10 %
+
+        assert wh.activity(worker, NOW) == "working"
+
+    def test_three_readings_at_nought_is_idle(self):
+        worker = worker_of([(43, [gpu(use=90)]), (23, [gpu()]), (13, [gpu()]), (3, [gpu()])])
+
+        assert wh.activity(worker, NOW) == "idle"
+
+    def test_it_holds_for_thirty_seconds_after_the_last_figure_above_nought(self):
+        # Just inside the 30 s: still working, so a queue does not flicker.
+        inside = worker_of([(29, [gpu(use=40)]), (19, [gpu()]), (9, [gpu()])])
+        # Just outside: idle.
+        outside = worker_of([(30, [gpu(use=40)]), (20, [gpu()]), (10, [gpu()])])
+
+        assert wh.activity(inside, NOW) == "working"
+        assert wh.activity(outside, NOW) == "idle"
+
+    def test_a_dip_to_nought_between_jobs_is_not_idle(self):
+        worker = worker_of([(25, [gpu(use=70)]), (15, [gpu()]), (5, [gpu()])])
+
+        assert wh.activity(worker, NOW) == "working"
+
+    def test_the_figures_as_the_page_shows_them(self):
+        # 0.4 % is "0 %" on the page, so it is not working.
+        quiet = worker_of([(3, [gpu(use=0.4, memory_used=300)])])  # 300 MiB of 80 GiB: 0.37 %
+        busy = worker_of([(3, [gpu(use=0.6)])])  # "1 %"
+
+        assert wh.percent(0.4) == "0\u00a0%" and wh.activity(quiet, NOW) == "idle"
+        assert wh.percent(0.6) == "1\u00a0%" and wh.activity(busy, NOW) == "working"
+
+    def test_one_of_several_gpus_is_enough(self):
+        worker = worker_of([(3, [gpu(index=0), gpu(use=30, index=1)])])
+
+        assert wh.activity(worker, NOW) == "working"
+
+    def test_an_offline_worker_has_no_state(self):
+        worker = worker_of([(100, [gpu(use=90)])])
+
+        assert not worker.online and wh.activity(worker, NOW) is None
+
+    def test_no_gpu_figure_is_no_state_not_idle(self):
+        without = worker_of([(3, [])])
+        unreadable = worker_of([(3, [{"index": 0, "utilization": None, "memory_used": None, "memory_total": 0}])])
+
+        assert wh.activity(without, NOW) is None
+        assert wh.activity(unreadable, NOW) is None
+
+    def test_the_cpu_does_not_say(self):
+        worker = wh.workers_of({"w": [sample(NOW - 3, cpu=95.0, gpus=[gpu()])]}, NOW)[0]
+
+        assert wh.activity(worker, NOW) == "idle"
+
+    def test_a_reading_that_cannot_be_read_does_not_break_the_hold(self):
+        worker = worker_of([(23, [gpu(use=50)]), (13, []), (3, [gpu()])])
+
+        assert wh.activity(worker, NOW) == "working"
+
+    def test_the_hold_is_three_posts(self):
+        assert wh.IDLE_AFTER == 30
+
+
+class TestTheStatePill:
+    def test_words_and_a_dot_for_each_state(self):
+        assert ACTIVITY_WORDS == {"working": "Working", "idle": "Idle"}
+
+        for state, word in ACTIVITY_WORDS.items():
+            pill = activity_pill(state)
+            assert f'class="health-state is-{state}"' in pill and pill.endswith(f"{word}</span>")
+            assert '<span class="health-dot" aria-hidden="true"></span>' in pill
+
+    def test_nothing_for_no_state_or_an_unknown_one(self):
+        assert activity_pill(None) == "" and activity_pill("") == "" and activity_pill("<b>") == ""
+
+    def test_the_pill_is_not_announced_when_it_changes(self):
+        # No live region: a queue of jobs would make the page chatty (4.1.3).
+        assert "aria-live" not in activity_pill("working") and "role=" not in activity_pill("working")
+
+    def test_the_sentence_read_out_says_it_first(self):
+        worker = worker_of([(3, [gpu(use=50)])])
+        idle = worker_of([(3, [gpu()])])
+
+        assert summary_sentence(worker, NOW, timezone.utc).startswith("Working now. The last 30 minutes:")
+        assert summary_sentence(idle, NOW, timezone.utc).startswith("Idle now. The last 30 minutes:")
+
+    def test_an_offline_worker_is_not_said_to_be_either(self):
+        gone = worker_of([(100, [gpu(use=50)])])
+
+        assert "now." not in summary_sentence(gone, NOW, timezone.utc)
+
+    def test_the_page_puts_the_pills_in_a_row_and_offline_gets_none(self):
+        assert '<div class="health-states">{state}</div>' in PAGE
+        assert "activity_pill(wh.activity(worker, now)) + state" in PAGE
+
+    def test_working_and_idle_differ_in_shape_not_only_colour(self):
+        assert ".health-state.is-working .health-dot {\n        background: #b45309;" in STYLESHEET
+        assert ".health-state.is-idle .health-dot {\n        border: 2px solid #1d4ed8;" in STYLESHEET
+        assert ".body--dark .health-state.is-working .health-dot" in STYLESHEET
+        assert ".body--dark .health-state.is-idle .health-dot" in STYLESHEET
+
+    def test_the_tiles_share_their_rows_so_a_wrapped_label_keeps_them_level(self):
+        rule = STYLESHEET[STYLESHEET.index("    .health-figures li {") :][:300]
+
+        assert "grid-row: span 3;" in rule and "grid-template-rows: subgrid;" in rule
+        label = STYLESHEET[STYLESHEET.index("    .health-figure-label {") :][:400]
+        assert "overflow-wrap: break-word;" in label and "anywhere" not in label
+
+
+class TestTheCountWithWhatTheyAreDoing:
+    def workers(self, **states):
+        """Online workers named by their state: working=1, idle=3, none=1 (no GPU), off=1."""
+
+        readings = {
+            "working": [(3, [gpu(use=50)])],
+            "idle": [(3, [gpu()])],
+            "none": [(3, [])],
+            "off": [(100, [gpu(use=50)])],
+        }
+        found = {}
+
+        for state, n in states.items():
+            for i in range(n):
+                found[f"{state}-{i}"] = [sample(NOW - ago, gpus=gpus) for ago, gpus in readings[state]]
+
+        return wh.workers_of(found, NOW)
+
+    def line(self, **states):
+        shown = self.workers(**states)
+
+        return wh.count_head(shown) + wh.activity_tail(shown, NOW)
+
+    def test_the_activity_is_the_online_ones_divided_in_brackets(self):
+        assert self.line(working=1, idle=3) == "4 workers online (1 working, 3 idle)."
+        assert self.line(working=2, idle=3) == "5 workers online (2 working, 3 idle)."
+
+    def test_with_some_offline(self):
+        assert self.line(working=1, idle=3, off=1) == "1 offline, 4 online (1 working, 3 idle)."
+
+    def test_a_figure_of_nought_is_left_out(self):
+        assert self.line(idle=5) == "5 workers online (5 idle)."
+        assert self.line(working=2) == "2 workers online (2 working)."
+
+    def test_the_only_online_worker(self):
+        assert self.line(idle=1) == "1 worker online (idle)."
+        assert self.line(working=1) == "1 worker online (working)."
+        assert self.line(idle=1, off=2) == "2 offline, 1 online (idle)."
+
+    def test_offline_workers_have_none_so_nothing_is_said(self):
+        assert self.line(off=3) == "3 workers offline."
+
+    def test_workers_without_a_state_are_counted_online_but_not_in_the_brackets(self):
+        assert self.line(none=2) == "2 workers online."
+        assert self.line(none=1, idle=2) == "3 workers online (2 idle)."
+
+    def test_no_workers(self):
+        assert wh.count_head([]) == "No worker has been heard from in the last 24 hours"
+        assert wh.count_line([]) == "No worker has been heard from in the last 24 hours."
+        assert wh.activity_tail([], NOW) == "."
+
+    def test_the_sentence_without_the_activity_is_as_it_was(self):
+        shown = self.workers(working=1, idle=1)
+
+        assert wh.count_line(shown) == "2 workers online."
+
+    def test_only_the_count_is_a_live_region(self):
+        # A job comes and goes in a minute: said out loud each time, the
+        # page would never be quiet (4.1.3). The brackets are plain text.
+        assert 'count = ui.label("").classes("health-count-part").props("role=status")' in PAGE
+        assert 'activity = ui.label(".").classes("health-count-part")\n' in PAGE
+        assert "activity_tail(shown, now)" in PAGE
+        assert 'activity = ui.label(".").classes("health-count-part").props' not in PAGE
+
+    def test_the_two_parts_read_as_one_sentence(self):
+        rule = STYLESHEET[STYLESHEET.index("    .health-count-part {") :][:120]
+
+        assert "display: inline;" in rule and "white-space: pre-wrap;" in rule
