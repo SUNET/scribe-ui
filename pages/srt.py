@@ -630,8 +630,15 @@ def create() -> None:
                             # short timed cue, and would cover half the
                             # video rather than read like a real subtitle.
                             if data_format == "srt":
-                                overlay = ui.element("div").classes(
-                                    "video-subtitle-overlay"
+                                # Hidden from a screen reader: it repeats
+                                # the caption the editor already holds, as
+                                # text a reader of the page can reach, and
+                                # changes with every caption. A caption burnt
+                                # into a video is not in the page either.
+                                overlay = (
+                                    ui.element("div")
+                                    .classes("video-subtitle-overlay")
+                                    .props('aria-hidden="true"')
                                 )
                                 # The overlay sizes its own type so a line
                                 # of the guideline's full length still fits

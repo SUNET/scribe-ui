@@ -39,6 +39,7 @@ from nicegui import ui
 
 from utils.caption import SRTCaption
 from utils.common import focus_element
+from utils.page_language import language_tag
 from utils.quick_jump import (
     NOT_IN_A_TRANSCRIPTION,
     hint as quick_jump_hint,
@@ -122,6 +123,7 @@ class TranscriptBody(
     def __init__(self) -> None:
         super().__init__()
         self._props["blocks"] = []
+        self._props["textLanguage"] = ""
         self._props["activeId"] = -1
         self._props["reviewId"] = -1
         self._props["mutedIds"] = []
@@ -146,6 +148,15 @@ class TranscriptBody(
         # deliberately not taken.
         self._props["characterLimit"] = settings.CHARACTER_LIMIT
         self._props["maxSubtitleLines"] = settings.MAX_SUBTITLE_LINES
+
+    def set_text_language(self, tag: Optional[str]) -> None:
+        """
+        The language the captions are written in, as a tag for `lang` (see
+        utils/page_language.py); None where it is not known.
+        """
+
+        self._props["textLanguage"] = tag or ""
+        self.update()
 
     def set_speakers(self, speakers: List[str], unused: List[str]) -> None:
         self._props["speakers"] = speakers
@@ -675,6 +686,9 @@ class TranscriptEditor:
 
         self.body = TranscriptBody().classes("w-full")
         self.body.set_subtitle_mode(self.editor.data_format == "srt")
+        # What the text is written in, so a screen reader reads it in that
+        # language and not the page's (3.1.2).
+        self.body.set_text_language(language_tag(self.editor.language))
         # "My edits" can already be on when the page loads -- it is a saved
         # preference, restored onto the editor before build() runs (see
         # restore_review_state). TranscriptBody starts every client with it

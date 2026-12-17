@@ -967,6 +967,7 @@ def panel(view, editor, monkeypatch):
         "previous",
         "next",
         "words_button",
+        "words_quote",
         "detail",
         "remove_button",
         "cancel_button",
@@ -1001,7 +1002,7 @@ class TestThePanel:
         assert panel.pending == (editor.captions[0], 4, 11)
         assert panel.text.value == ""
         assert panel.heading.text == "New comment"
-        assert panel.words_button.text == "\u201ctv\u00e5 tre\u201d"
+        assert panel.words_quote.text == "\u201ctv\u00e5 tre\u201d"
         assert panel.detail.text == "A \u00b7 00:00:00.000"
         assert panel.focused == 1
 
