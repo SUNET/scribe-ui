@@ -18,10 +18,13 @@
 
 """
 Service announcements shown to all users.
+
+The page is laid out like the provisioning rules (pages/admin/rules.py): the
+same header, the same table and, on a phone, the same cards. What an
+announcement's message may hold is decided in utils/announcement_html.py;
+what the form checks, in utils/announcement_form.py.
 """
 
-
-import re
 
 from nicegui import app, ui
 from utils.common import page_init
@@ -32,18 +35,47 @@ from utils.helpers import (
     announcement_update,
     announcement_delete,
 )
+from utils.announcement_form import (
+    SEVERITY_OPTIONS,
+    check_form,
+    date_part,
+    display_when,
+    merge_date,
+    prepare_row,
+)
+from utils.announcement_html import safe_message
 from utils.settings import get_settings
 
 settings = get_settings()
 
 
+PAGE_URL = "/admin/announcements"
+
+# What a date field says about itself, under it.
+WHEN_HINT = "YYYY-MM-DD or YYYY-MM-DD HH:MM"
+
+# Under the two date fields: what a date with no time means.
+DATES_NOTE = (
+    "Leave dates empty for no time restriction. A start with no time begins "
+    "at the start of that day, an end with no time ends at the end of it. "
+    "All times are in server time."
+)
 
 
-SEVERITY_OPTIONS = {
-    "info": "Info",
-    "maintenance": "Maintenance",
-    "major_incident": "Major incident",
-}
+def _show_error(field, text: str | None) -> None:
+    """
+    Put an error on a field, or take it off.
+
+    The words go in the field's own error line, under it (3.3.1), where
+    they are read out when they appear, and the field itself says it is
+    invalid (Quasar does not). The texts are fixed ones with no
+    quotation marks (check_form), so they can be written into the prop.
+    """
+
+    if text:
+        field.props(f'error error-message="{text}" aria-invalid="true"')
+    else:
+        field.props(remove="error error-message aria-invalid")
 
 
 def _announcement_preview_dialog(message: str, severity: str = "info") -> None:
@@ -53,7 +85,7 @@ def _announcement_preview_dialog(message: str, severity: str = "info") -> None:
 
     with ui.dialog().props('aria-label="Banner preview"') as preview_dialog:
         with ui.card().style("width: 700px; max-width: 90vw; padding: 24px;"):
-            ui.label("Banner preview").classes("text-h6 font-bold mb-4").props("role=heading aria-level=2")
+            ui.label("Banner preview").classes("text-2xl font-bold mb-4").props("role=heading aria-level=2")
             with ui.element("div").classes(
                 f"announcement-banner {style['css_class']}"
             ).style(
@@ -63,7 +95,8 @@ def _announcement_preview_dialog(message: str, severity: str = "info") -> None:
                 ui.icon(style["icon"], size="sm").style(
                     f"color: {style['icon_color']};"
                 )
-                ui.html(message, sanitize=False).style(
+                # Text and links only, as in the banner itself.
+                ui.html(message, sanitize=safe_message).style(
                     "color: var(--color-text-primary); font-size: 0.95rem;"
                 )
                 if style["dismissible"]:
@@ -78,135 +111,74 @@ def _announcement_preview_dialog(message: str, severity: str = "info") -> None:
         preview_dialog.open()
 
 
-def _announcement_create_dialog() -> None:
-    """Show dialog to create a new announcement."""
+def _date_field(label: str, value, calendar_label: str, end: bool = False):
+    """
+    An input for a start or end, with a calendar to pick the day from.
 
-    ui.dark_mode(app.storage.user.get("dark_mode", None))
+    The calendar picks a day, not a time of day: a time already in the field
+    stays when a day is picked (merge_date). The two follow each other, but
+    only when there is something to follow -- a date half typed is left alone.
+    """
 
-    with ui.dialog().props('aria-label="Create announcement"') as dialog:
-        with ui.card().style("width: 600px; max-width: 90vw; padding: 24px;"):
-            ui.label("Create announcement").classes("text-h6 font-bold mb-2").props("role=heading aria-level=2")
+    field = (
+        ui.input(label, value=display_when(value, end=end))
+        .classes("flex-1")
+        .props(f'outlined clearable hint="{WHEN_HINT}"')
+    )
 
-            ui.label(
-                "The message supports HTML links, e.g. "
-                '<a href="https://example.com">click here</a>'
-            ).classes("text-body2 text-theme-muted mb-2")
+    def picked(e) -> None:
+        if (e.value or "") != date_part(field.value):
+            field.set_value(merge_date(field.value, e.value))
 
-            message_input = ui.textarea("Message").classes("w-full").props("outlined")
-
-            severity_select = (
-                ui.select(
-                    options=SEVERITY_OPTIONS,
-                    label="Severity",
-                    value="info",
-                )
-                .classes("w-full")
-                .props("outlined")
+    with field:
+        with ui.menu().props("no-parent-event") as menu:
+            picker = ui.date(value=date_part(field.value) or None, on_change=picked)
+        with field.add_slot("append"):
+            (
+                ui.icon("edit_calendar")
+                .classes("cursor-pointer")
+                # Quasar gives every icon aria-hidden="true"; a button that
+                # can be focused must not be hidden from a screen reader.
+                .props(f'tabindex="0" role="button" aria-hidden="false" aria-label="{calendar_label}"')
+                .on("click", menu.open)
+                .on("keydown.enter", menu.open)
+                .on("keydown.space.prevent", menu.open)
             )
 
-            with ui.row().classes("w-full gap-4"):
-                starts_input = (
-                    ui.input("Start date/time (optional)")
-                    .classes("flex-1")
-                    .props('outlined clearable hint="YYYY-MM-DD"')
-                )
-                with starts_input:
-                    with ui.menu().props("no-parent-event") as starts_menu:
-                        with ui.date().bind_value(starts_input).on(
-                            "update:model-value", lambda: None
-                        ) as starts_date:
-                            pass
-                    with starts_input.add_slot("append"):
-                        (
-                            ui.icon("edit_calendar")
-                            .classes("cursor-pointer")
-                            .props('tabindex="0" role="button" aria-label="Open calendar"')
-                            .on("click", starts_menu.open)
-                            .on("keydown.enter", starts_menu.open)
-                            .on("keydown.space.prevent", starts_menu.open)
-                        )
+    field.on_value_change(lambda e: picker.set_value(date_part(e.value) or None))
 
-                ends_input = (
-                    ui.input("End date/time (optional)")
-                    .classes("flex-1")
-                    .props('outlined clearable hint="YYYY-MM-DD"')
-                )
-                with ends_input:
-                    with ui.menu().props("no-parent-event") as ends_menu:
-                        with ui.date().bind_value(ends_input).on(
-                            "update:model-value", lambda: None
-                        ) as ends_date:
-                            pass
-                    with ends_input.add_slot("append"):
-                        (
-                            ui.icon("edit_calendar")
-                            .classes("cursor-pointer")
-                            .props('tabindex="0" role="button" aria-label="Open calendar"')
-                            .on("click", ends_menu.open)
-                            .on("keydown.enter", ends_menu.open)
-                            .on("keydown.space.prevent", ends_menu.open)
-                        )
-
-            ui.label(
-                "Leave dates empty for no time restriction. All times are in server time."
-            ).classes("text-body2 text-theme-muted")
-
-            enabled_switch = ui.switch("Enabled", value=True)
-
-            with ui.row().classes("w-full justify-between mt-4"):
-                ui.button(
-                    "Preview",
-                    icon="visibility",
-                    on_click=lambda: _announcement_preview_dialog(
-                        message_input.value, severity_select.value
-                    ),
-                ).props("color=black flat")
-
-                with ui.row().classes("gap-2"):
-                    ui.button("Cancel", on_click=dialog.close).classes(
-                        "button-close"
-                    ).props("color=black flat")
-                    ui.button(
-                        "Create",
-                        on_click=lambda: (
-                            message_input.value.strip()
-                            and announcement_create(
-                                {
-                                    "message": message_input.value.strip(),
-                                    "severity": severity_select.value,
-                                    "starts_at": starts_input.value or "",
-                                    "ends_at": ends_input.value or "",
-                                    "enabled": enabled_switch.value,
-                                }
-                            )
-                            and (
-                                dialog.close(),
-                                ui.navigate.to("/admin/announcements"),
-                            )
-                        ),
-                    ).classes("default-style").props("color=black flat")
-
-        dialog.open()
+    return field
 
 
-def _announcement_edit_dialog(ann: dict) -> None:
-    """Show dialog to edit an existing announcement."""
+def _announcement_dialog(ann: dict | None = None) -> None:
+    """Show the dialog to create an announcement, or to edit `ann`."""
+
+    editing = ann is not None
+    title = "Edit announcement" if editing else "Create announcement"
+    ann = ann or {}
 
     ui.dark_mode(app.storage.user.get("dark_mode", None))
 
-    with ui.dialog().props('aria-label="Edit announcement"') as dialog:
+    with ui.dialog().props(f'aria-label="{title}"') as dialog:
         with ui.card().style("width: 600px; max-width: 90vw; padding: 24px;"):
-            ui.label("Edit announcement").classes("text-h6 font-bold mb-2").props("role=heading aria-level=2")
+            ui.label(title).classes("text-2xl font-bold mb-2").props("role=heading aria-level=2")
 
-            ui.label(
-                "The message supports HTML links, e.g. "
-                '<a href="https://example.com">click here</a>'
+            help_text = ui.label(
+                "Text, with <b>bold</b>, <i>italic</i> and links. Write a link as "
+                '<a href="https://example.com">link text</a>; '
+                "any other formatting is removed."
             ).classes("text-body2 text-theme-muted mb-2")
 
             message_input = (
                 ui.textarea("Message", value=ann.get("message", ""))
                 .classes("w-full")
-                .props("outlined")
+                # The message is the one field that cannot be left empty
+                # (the dates are "optional" in their labels): say so on the
+                # field, in text (3.3.2).
+                .props(
+                    f'outlined required hint="Required" '
+                    f"aria-describedby={help_text.html_id}"
+                )
             )
 
             severity_select = (
@@ -219,127 +191,210 @@ def _announcement_edit_dialog(ann: dict) -> None:
                 .props("outlined")
             )
 
-            starts_val = (
-                (ann.get("starts_at") or "").split(" ")[0]
-                if ann.get("starts_at")
-                else ""
-            )
-            ends_val = (
-                (ann.get("ends_at") or "").split(" ")[0] if ann.get("ends_at") else ""
-            )
-
             with ui.row().classes("w-full gap-4"):
-                starts_input = (
-                    ui.input("Start date/time (optional)", value=starts_val)
-                    .classes("flex-1")
-                    .props('outlined clearable hint="YYYY-MM-DD"')
+                starts_input = _date_field(
+                    "Start date/time (optional)", ann.get("starts_at"), "Choose start date"
                 )
-                with starts_input:
-                    with ui.menu().props("no-parent-event") as starts_menu:
-                        with ui.date().bind_value(starts_input):
-                            pass
-                    with starts_input.add_slot("append"):
-                        (
-                            ui.icon("edit_calendar")
-                            .classes("cursor-pointer")
-                            .props('tabindex="0" role="button" aria-label="Open calendar"')
-                            .on("click", starts_menu.open)
-                            .on("keydown.enter", starts_menu.open)
-                            .on("keydown.space.prevent", starts_menu.open)
-                        )
-
-                ends_input = (
-                    ui.input("End date/time (optional)", value=ends_val)
-                    .classes("flex-1")
-                    .props('outlined clearable hint="YYYY-MM-DD"')
+                ends_input = _date_field(
+                    "End date/time (optional)", ann.get("ends_at"), "Choose end date", end=True
                 )
-                with ends_input:
-                    with ui.menu().props("no-parent-event") as ends_menu:
-                        with ui.date().bind_value(ends_input):
-                            pass
-                    with ends_input.add_slot("append"):
-                        (
-                            ui.icon("edit_calendar")
-                            .classes("cursor-pointer")
-                            .props('tabindex="0" role="button" aria-label="Open calendar"')
-                            .on("click", ends_menu.open)
-                            .on("keydown.enter", ends_menu.open)
-                            .on("keydown.space.prevent", ends_menu.open)
-                        )
 
             ui.label(
-                "Leave dates empty for no time restriction. All times are in server time."
+                DATES_NOTE
             ).classes("text-body2 text-theme-muted")
 
             enabled_switch = ui.switch("Enabled", value=ann.get("enabled", True))
 
+            fields = (
+                ("message", message_input),
+                ("starts", starts_input),
+                ("ends", ends_input),
+            )
+
+            def preview() -> None:
+                # Only the message is needed to see how it will look.
+                clean, errors = check_form(message_input.value, "", "")
+                _show_error(message_input, errors.get("message"))
+                if "message" in errors:
+                    message_input.run_method("focus")
+                    return
+                _announcement_preview_dialog(clean["message"], severity_select.value)
+
+            def save() -> None:
+                # Checked here, against the fields themselves: this is the
+                # one place with the elements to put each error on and to
+                # move focus to (3.3.1). The dialog stays open, with what
+                # was typed, until it is right and the backend has it.
+                clean, errors = check_form(
+                    message_input.value, starts_input.value, ends_input.value
+                )
+                for key, field in fields:
+                    _show_error(field, errors.get(key))
+                if errors:
+                    for key, field in fields:
+                        if key in errors:
+                            field.run_method("focus")
+                            break
+                    return
+
+                data = {
+                    "message": clean["message"],
+                    "severity": severity_select.value,
+                    "starts_at": clean["starts_at"],
+                    "ends_at": clean["ends_at"],
+                    "enabled": enabled_switch.value,
+                }
+                result = (
+                    announcement_update(ann["id"], data)
+                    if editing
+                    else announcement_create(data)
+                )
+                if not result:
+                    ui.notify(
+                        f"Failed to {'update' if editing else 'create'} announcement.",
+                        color="negative",
+                        timeout=None,
+                        close_button="Close",
+                    )
+                    return
+
+                ui.notify(
+                    "Announcement updated." if editing else "Announcement created.",
+                    color="positive",
+                )
+                dialog.close()
+                ui.navigate.to(PAGE_URL)
+
             with ui.row().classes("w-full justify-between mt-4"):
-                ui.button(
-                    "Preview",
-                    icon="visibility",
-                    on_click=lambda: _announcement_preview_dialog(
-                        message_input.value, severity_select.value
-                    ),
-                ).props("color=black flat")
+                ui.button("Preview", icon="visibility", on_click=preview).props(
+                    "color=black flat"
+                )
 
                 with ui.row().classes("gap-2"):
                     ui.button("Cancel", on_click=dialog.close).classes(
                         "button-close"
                     ).props("color=black flat")
-                    ui.button(
-                        "Save",
-                        on_click=lambda: (
-                            message_input.value.strip()
-                            and announcement_update(
-                                ann["id"],
-                                {
-                                    "message": message_input.value.strip(),
-                                    "severity": severity_select.value,
-                                    "starts_at": starts_input.value or "",
-                                    "ends_at": ends_input.value or "",
-                                    "enabled": enabled_switch.value,
-                                },
-                            )
-                            and (
-                                dialog.close(),
-                                ui.navigate.to("/admin/announcements"),
-                            )
-                        ),
-                    ).classes("default-style").props("color=black flat")
+                    ui.button("Save" if editing else "Create", on_click=save).classes(
+                        "default-style"
+                    ).props("color=black flat")
 
         dialog.open()
 
 
-def _announcement_delete_confirm(ann: dict) -> None:
+def _announcement_delete_confirm(row: dict) -> None:
     """Show confirmation dialog before deleting an announcement."""
 
     ui.dark_mode(app.storage.user.get("dark_mode", None))
 
     with ui.dialog().props('aria-label="Delete announcement"') as dialog:
         with ui.card().style("width: 400px; max-width: 90vw; padding: 24px;"):
-            ui.label("Delete announcement").classes("text-h6 font-bold mb-2").props("role=heading aria-level=2")
+            ui.label("Delete announcement").classes("text-2xl font-bold mb-2").props("role=heading aria-level=2")
             ui.label("Are you sure you want to delete this announcement?").classes(
-                "text-body1 mb-4"
+                "text-body1 mb-2"
             )
-            ui.html(f'<em>"{ann.get("message", "")[:100]}..."</em>').classes("mb-4")
+            # As text, never as markup: it is the stored message.
+            ui.label(f"“{row['message_short']}”").classes("mb-4").style(
+                "font-style: italic; overflow-wrap: anywhere;"
+            )
+
+            def delete() -> None:
+                if not announcement_delete(row["id"]):
+                    ui.notify(
+                        "Failed to delete announcement.",
+                        color="negative",
+                        timeout=None,
+                        close_button="Close",
+                    )
+                    return
+                ui.notify("Announcement deleted.", color="positive")
+                dialog.close()
+                ui.navigate.to(PAGE_URL)
 
             with ui.row().classes("w-full justify-end gap-2"):
                 ui.button("Cancel", on_click=dialog.close).classes(
                     "button-close"
                 ).props("color=black flat")
-                ui.button(
-                    "Delete",
-                    on_click=lambda: (
-                        announcement_delete(ann["id"]),
-                        dialog.close(),
-                        ui.navigate.to("/admin/announcements"),
-                    ),
-                ).classes("delete-style").props("color=red flat")
+                ui.button("Delete", on_click=delete).classes("delete-style").props(
+                    "color=red flat"
+                )
 
         dialog.open()
 
 
-@ui.page("/admin/announcements")
+def _show_announcements_help() -> None:
+    """Show a help dialog explaining how announcements work."""
+
+    with ui.dialog().props('aria-label="How announcements work"') as dialog, ui.card().style(
+        "min-width: 550px; max-width: 700px; padding: 32px;"
+    ):
+        ui.label("How announcements work").classes("text-2xl font-bold mb-4").props("role=heading aria-level=2")
+
+        with ui.column().classes("gap-4"):
+            ui.label(
+                "An announcement is a banner at the top of every page, shown to "
+                "every signed-in user while it is enabled and inside its dates."
+            ).classes("text-body1")
+
+            ui.separator()
+
+            with ui.column().classes("gap-1"):
+                ui.label("The message").classes("text-lg font-semibold").props("role=heading aria-level=3")
+                ui.label(
+                    "The message is text with bold, italic and links. Bold is "
+                    "written <b>like this</b> and italic <i>like this</i> "
+                    "(<strong> and <em> do the same). A link is written as "
+                    '<a href="https://example.com">link text</a>, to an '
+                    "https address, an http address or a page on this service "
+                    '(for example "/user"). Anything else, such as other '
+                    "formatting or a link to anywhere else, is removed when the "
+                    "announcement is saved and again when it is shown."
+                ).classes("text-body2 text-theme-secondary")
+
+            with ui.column().classes("gap-1"):
+                ui.label("Severity").classes("text-lg font-semibold").props("role=heading aria-level=3")
+                with ui.column().classes("gap-0 pl-2"):
+                    for name, desc in [
+                        ("Info", "Users can dismiss the banner."),
+                        ("Maintenance", "Users can dismiss the banner."),
+                        (
+                            "Major incident",
+                            "Users cannot dismiss the banner; it stays until it ends or is disabled.",
+                        ),
+                    ]:
+                        with ui.row().classes("items-start gap-2"):
+                            ui.label(f"• {name}").classes(
+                                "text-body2 font-medium"
+                            ).style("min-width: 140px;")
+                            ui.label(f"— {desc}").classes(
+                                "text-body2 text-theme-secondary"
+                            )
+
+            with ui.column().classes("gap-1"):
+                ui.label("Dates").classes("text-lg font-semibold").props("role=heading aria-level=3")
+                ui.label(
+                    "Start and end are optional: with no start the banner shows "
+                    "at once, with no end it shows until it is disabled or "
+                    "deleted. Write a date as YYYY-MM-DD, or a date and time as "
+                    "YYYY-MM-DD HH:MM. With no time, a start begins at the start of "
+                    "that day and an end ends at the end of it. All times are in "
+                    "server time."
+                ).classes("text-body2 text-theme-secondary")
+
+            with ui.column().classes("gap-1"):
+                ui.label("Enabled").classes("text-lg font-semibold").props("role=heading aria-level=3")
+                ui.label(
+                    "The Enabled switch in the list turns a banner on or off "
+                    "without changing it. Use Preview to see how a banner will "
+                    "look before it is saved."
+                ).classes("text-body2 text-theme-secondary")
+
+        with ui.row().classes("w-full justify-end mt-4"):
+            ui.button("Close", on_click=dialog.close).props("flat")
+
+    dialog.open()
+
+
+@ui.page(PAGE_URL)
 async def announcements_page() -> None:
     """Announcement banner management page. BOFH only."""
 
@@ -351,173 +406,278 @@ async def announcements_page() -> None:
 
     ui.add_head_html(default_styles)
 
-    with ui.row().style(
-        "justify-content: space-between; align-items: center; width: 100%;"
-    ):
-        ui.label("Announcements").classes("text-3xl font-bold").props("role=heading aria-level=1")
-        ui.button("New announcement", icon="add").classes("default-style").props(
-            "color=black flat"
-        ).on("click", lambda: _announcement_create_dialog())
+    # The title (with its help) on the left and the action on the right;
+    # on a phone the action goes under the title and shares its width
+    # (utils/styles.py, .rules-header).
+    with ui.element("div").classes("rules-header"):
+        with ui.row().classes("items-center gap-2 no-wrap"):
+            ui.label("Announcements").classes("text-3xl font-bold").props("role=heading aria-level=1")
+            ui.button(icon="help_outline").props(
+                "flat round dense color=grey-7 aria-label='Show announcements help'"
+            ).on("click", lambda: _show_announcements_help())
+        with ui.element("div").classes("rules-actions"):
+            ui.button("New announcement", icon="add").classes("default-style").props(
+                "color=black flat"
+            ).on("click", lambda: _announcement_dialog())
 
     ui.label(
         "Manage announcement banners shown to all users. "
         "All times are in server time."
-    ).classes("text-body2 mb-4")
+    ).classes("text-body2")
 
-    ann_list = announcements_get()
+    rows = [prepare_row(a) for a in announcements_get()]
 
-    if not ann_list:
-        ui.label("No announcements yet.").classes("text-lg mt-4 text-grey-6")
-    else:
-        for ann in ann_list:
-            ann["starts_label"] = ann.get("starts_at") or "—"
-            ann["ends_label"] = ann.get("ends_at") or "—"
-            ann["severity_label"] = SEVERITY_OPTIONS.get(
-                ann.get("severity", "info"), "Info"
-            )
-            msg = re.sub(r"<[^>]+>", "", ann.get("message", ""))
-            ann["message_short"] = (msg[:80] + "…") if len(msg) > 80 else msg
+    if not rows:
+        ui.label("No announcements yet.").classes("text-lg mt-4")
+        return
 
-        def _toggle_enabled(ann_row: dict) -> None:
-            new_val = not ann_row.get("enabled", True)
-            if not announcement_update(ann_row["id"], {"enabled": new_val}):
-                # The switch is driven by the row's value, which has not
-                # changed, so it stays where the backend still has it.
-                ui.notify(
-                    "Failed to update announcement.",
-                    color="negative",
-                    timeout=None,
-                    close_button="Close",
-                )
-                return
+    # The page acts on what it listed, not on what the browser sends back:
+    # an event carries only an id, and that id is looked up here. An id that
+    # was not listed (or is not a number) is nothing.
+    by_id = {row["id"]: row for row in rows}
+
+    def row_of(args) -> dict | None:
+        ident = args.get("id") if isinstance(args, dict) else None
+        if not isinstance(ident, int) or isinstance(ident, bool):
+            return None
+        return by_id.get(ident)
+
+    table = (
+        ui.table(
+            columns=[
+                {
+                    "name": "message",
+                    "label": "Message",
+                    # The search and the sort look at the whole text; the
+                    # cell shows the start of it.
+                    "field": "message_text",
+                    "align": "left",
+                    "sortable": True,
+                    "classes": "rules-col-wrap rules-col-match",
+                },
+                {
+                    "name": "severity_label",
+                    "label": "Severity",
+                    "field": "severity_label",
+                    "align": "left",
+                    "sortable": True,
+                },
+                {
+                    "name": "starts",
+                    "label": "Starts",
+                    "field": "starts_at",
+                    "align": "left",
+                    "sortable": True,
+                },
+                {
+                    "name": "ends",
+                    "label": "Ends",
+                    "field": "ends_at",
+                    "align": "left",
+                    "sortable": True,
+                },
+                {
+                    "name": "enabled_label",
+                    "label": "Enabled",
+                    "field": "enabled_label",
+                    "align": "left",
+                    "sortable": True,
+                },
+                {
+                    "name": "created_by",
+                    "label": "Created by",
+                    "field": "created_by_label",
+                    "align": "left",
+                    "sortable": True,
+                },
+                {
+                    "name": "row_actions",
+                    "label": "",
+                    "field": "row_actions",
+                    "align": "right",
+                    "sortable": False,
+                },
+            ],
+            rows=rows,
+            row_key="id",
+            pagination=20,
+        )
+        .style("width: 100%; box-shadow: none; font-size: 18px;")
+        .classes("table-style rules-table")
+    )
+
+    # On a phone seven columns cannot be read; Quasar's grid mode draws each
+    # announcement as a card instead, as on the rules page: its message (to
+    # edit it), when it shows, the switch, and Preview / Delete named for it.
+    # The table needs about 840px, so the cards are used up to 900.
+    table.props(':grid="window.innerWidth < 900"')
+    table.add_slot(
+        "item",
+        r"""
+        <div class="q-pa-xs col-12">
+            <q-card flat bordered class="jobs-card rule-card">
+                <div class="row items-start no-wrap q-gutter-x-sm">
+                    <div class="col">
+                        <a
+                            class="cursor-pointer jobs-card-name rule-name-link"
+                            tabindex="0"
+                            role="button"
+                            @click="$parent.$emit('edit_announcement', {id: props.row.id})"
+                            @keydown.enter="$parent.$emit('edit_announcement', {id: props.row.id})"
+                            @keydown.space.prevent="$parent.$emit('edit_announcement', {id: props.row.id})"
+                        >{{ props.row.message_short }}</a>
+                        <div class="jobs-card-meta">Severity: {{ props.row.severity_label }}</div>
+                        <div class="jobs-card-meta">Starts: {{ props.row.starts_label }}</div>
+                        <div class="jobs-card-meta">Ends: {{ props.row.ends_label }}</div>
+                        <div class="jobs-card-meta">Created by: {{ props.row.created_by_label }}</div>
+                    </div>
+                    <q-toggle
+                        :model-value="props.row.enabled"
+                        label="Enabled"
+                        left-label
+                        :aria-label="'Enabled: ' + props.row.message_short"
+                        @update:model-value="val => $parent.$emit('toggle_enabled', {id: props.row.id, enabled: val})"
+                        color="positive"
+                        :dark="$q.dark.isActive"
+                    />
+                </div>
+                <div class="rule-card-actions">
+                    <q-btn flat no-caps icon="visibility" label="Preview"
+                        :aria-label="'Preview announcement: ' + props.row.message_short"
+                        @click="$parent.$emit('preview_announcement', {id: props.row.id})" />
+                    <q-btn flat no-caps icon="delete" label="Delete"
+                        :aria-label="'Delete announcement: ' + props.row.message_short"
+                        @click="$parent.$emit('delete_announcement', {id: props.row.id})" />
+                </div>
+            </q-card>
+        </div>
+        """,
+    )
+
+    with table.add_slot("top-right"):
+        with ui.input(placeholder="Search").props(
+            'type=search aria-label="Search announcements"'
+        ).bind_value(table, "filter").add_slot("append"):
+            ui.icon("search")
+
+    table.add_slot(
+        "body-cell-message",
+        r"""
+        <q-td :props="props">
+            <a
+                class="cursor-pointer rule-name-link"
+                tabindex="0"
+                role="button"
+                @click="$parent.$emit('edit_announcement', {id: props.row.id})"
+                @keydown.enter="$parent.$emit('edit_announcement', {id: props.row.id})"
+                @keydown.space.prevent="$parent.$emit('edit_announcement', {id: props.row.id})"
+            >
+                {{ props.row.message_short }}
+            </a>
+        </q-td>
+        """,
+    )
+
+    # No start or end says so in words rather than as an empty cell.
+    for column, label in (("starts", "starts_label"), ("ends", "ends_label")):
+        table.add_slot(
+            f"body-cell-{column}",
+            f"""
+            <q-td :props="props">
+                {{{{ props.row.{label} }}}}
+            </q-td>
+            """,
+        )
+
+    table.add_slot(
+        "body-cell-enabled_label",
+        r"""
+        <q-td :props="props">
+            <q-toggle
+                :model-value="props.row.enabled"
+                :aria-label="'Enabled: ' + props.row.message_short"
+                @update:model-value="val => $parent.$emit('toggle_enabled', {id: props.row.id, enabled: val})"
+                color="positive"
+                :dark="$q.dark.isActive"
+                dense
+            />
+        </q-td>
+        """,
+    )
+
+    table.add_slot(
+        "body-cell-row_actions",
+        r"""
+        <q-td :props="props">
+            <q-btn flat dense icon="visibility" size="sm"
+                style="width: 90px;"
+                label="Preview"
+                :aria-label="'Preview announcement: ' + props.row.message_short"
+                @click="$parent.$emit('preview_announcement', {id: props.row.id})"
+            >
+            </q-btn>
+            <q-btn flat dense icon="delete" size="sm"
+                style="width: 80px;"
+                label="Delete"
+                :aria-label="'Delete announcement: ' + props.row.message_short"
+                @click="$parent.$emit('delete_announcement', {id: props.row.id})"
+            >
+            </q-btn>
+        </q-td>
+        """,
+    )
+
+    def handle_toggle(msg) -> None:
+        row = row_of(msg.args)
+        new_enabled = msg.args.get("enabled")
+        if row is None or not isinstance(new_enabled, bool):
+            return
+        if not announcement_update(row["id"], {"enabled": new_enabled}):
+            # The switch is driven by the row's value, which has not
+            # changed, so it stays where the backend still has it.
             ui.notify(
-                f"Announcement {'enabled' if new_val else 'disabled'}.",
-                color="positive",
+                "Failed to update announcement.",
+                color="negative",
+                timeout=None,
+                close_button="Close",
             )
-            # Update the row in place rather than a full-page navigate: a
-            # whole-page reload for flipping one switch is an unannounced
-            # context change (3.2.2) and throws focus back to the top of
-            # the page, away from the switch just used. ann_row itself is
-            # the frontend's own copy of the row (a fresh dict off the
-            # wire), so the match is by id. It has to be against
-            # ann_table.rows, not ann_list: NiceGUI wraps a prop's value in
-            # observable copies, so ann_list is no longer what the table
-            # renders from and editing it changed nothing on screen.
-            for ann in ann_table.rows:
-                if ann["id"] == ann_row["id"]:
-                    ann["enabled"] = new_val
-                    break
-            ann_table.update()
-
-        ann_table = (
-            ui.table(
-                columns=[
-                    {
-                        "name": "message_short",
-                        "label": "Message",
-                        "field": "message_short",
-                        "align": "left",
-                        "classes": "text-weight-medium",
-                        "style": "max-width: 350px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;",
-                    },
-                    {
-                        "name": "severity_label",
-                        "label": "Severity",
-                        "field": "severity_label",
-                        "align": "left",
-                    },
-                    {
-                        "name": "starts_label",
-                        "label": "Starts",
-                        "field": "starts_label",
-                        "align": "left",
-                    },
-                    {
-                        "name": "ends_label",
-                        "label": "Ends",
-                        "field": "ends_label",
-                        "align": "left",
-                    },
-                    {
-                        "name": "enabled",
-                        "label": "Enabled",
-                        "field": "enabled",
-                        "align": "center",
-                    },
-                    {
-                        "name": "created_by",
-                        "label": "Created by",
-                        "field": "created_by",
-                        "align": "left",
-                    },
-                    {
-                        "name": "actions",
-                        "label": "Actions",
-                        "field": "actions",
-                        "align": "center",
-                    },
-                ],
-                rows=ann_list,
-                row_key="id",
-            )
-            .classes("w-full")
-            .props("flat bordered")
+            return
+        ui.notify(
+            f"Announcement {'enabled' if new_enabled else 'disabled'}.",
+            color="positive",
         )
+        # Update the row in place rather than a full-page navigate: a
+        # whole-page reload for flipping one switch is an unannounced
+        # context change (3.2.2) and throws focus back to the top of the
+        # page, away from the switch just used. The table renders from
+        # table.rows, not from the list it was given: NiceGUI wraps a
+        # prop's value in observable copies, so editing `rows` changed
+        # nothing on screen. by_id is kept right as well, for the dialogs.
+        row["enabled"] = new_enabled
+        row["enabled_label"] = "Yes" if new_enabled else "No"
+        for shown in table.rows:
+            if shown["id"] == row["id"]:
+                shown["enabled"] = new_enabled
+                shown["enabled_label"] = row["enabled_label"]
+                break
+        table.update()
 
-        ann_table.add_slot(
-            "body-cell-message_short",
-            r"""
-            <q-td :props="props">
-                <a
-                    class="cursor-pointer text-primary"
-                    tabindex="0"
-                    role="button"
-                    @click="$parent.$emit('edit', props.row)"
-                    @keydown.enter="$parent.$emit('edit', props.row)"
-                    @keydown.space.prevent="$parent.$emit('edit', props.row)"
-                    style="text-decoration: underline;"
-                >
-                    {{ props.row.message_short }}
-                </a>
-            </q-td>
-            """,
-        )
+    def handle_edit(msg) -> None:
+        row = row_of(msg.args)
+        if row is not None:
+            _announcement_dialog(row)
 
-        ann_table.add_slot(
-            "body-cell-enabled",
-            """
-            <q-td :props="props">
-                <q-toggle
-                    :model-value="props.row.enabled"
-                    :aria-label="'Enabled: ' + props.row.message_short"
-                    @update:model-value="$parent.$emit('toggle_enabled', props.row)"
-                    color="positive"
-                    :dark="$q.dark.isActive"
-                />
-            </q-td>
-            """,
-        )
+    def handle_preview(msg) -> None:
+        row = row_of(msg.args)
+        if row is not None:
+            _announcement_preview_dialog(row.get("message", ""), row.get("severity", "info"))
 
-        ann_table.add_slot(
-            "body-cell-actions",
-            """
-            <q-td :props="props">
-                <q-btn flat round dense icon="visibility" size="sm" color="grey-7"
-                    aria-label="Preview announcement"
-                    @click="$parent.$emit('preview', props.row)" />
-                <q-btn flat round dense icon="delete" size="sm" color="red"
-                    aria-label="Delete announcement"
-                    @click="$parent.$emit('delete', props.row)" />
-            </q-td>
-            """,
-        )
+    def handle_delete(msg) -> None:
+        row = row_of(msg.args)
+        if row is not None:
+            _announcement_delete_confirm(row)
 
-        ann_table.on("toggle_enabled", lambda e: _toggle_enabled(e.args))
-        ann_table.on(
-            "preview",
-            lambda e: _announcement_preview_dialog(
-                e.args["message"], e.args.get("severity", "info")
-            ),
-        )
-        ann_table.on("edit", lambda e: _announcement_edit_dialog(e.args))
-        ann_table.on("delete", lambda e: _announcement_delete_confirm(e.args))
+    table.on("toggle_enabled", handle_toggle)
+    table.on("edit_announcement", handle_edit)
+    table.on("preview_announcement", handle_preview)
+    table.on("delete_announcement", handle_delete)

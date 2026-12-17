@@ -60,6 +60,7 @@ NOT_HEADINGS = {
     ("pages/admin/rules.py", "'Match!'"),
     ("pages/admin/rules.py", "f\"{rule.get('name', '')}\""),
     ("pages/admin/rules.py", "f'• {action}'"),
+    ("pages/admin/announcements.py", "f'• {name}'"),
     # The names of a cookie's fields, each beside its value.
     ("pages/cookies.py", "'Purpose'"),
     ("pages/cookies.py", "'Duration'"),
