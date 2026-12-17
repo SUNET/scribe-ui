@@ -287,6 +287,41 @@ class TestTheFilterInTheBrowser:
         assert run_filter(ROWS, {"provisioning": "Manual"}) == ["erik.lund@gu.se"]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+class TestLastLoginFilter:
+    @staticmethod
+    def rows():
+        from datetime import datetime, timedelta, timezone
+
+        def ago(days):
+            when = datetime.now(timezone.utc) - timedelta(days=days)
+            return when.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+        def row(name, last):
+            return {"username": name, "realm": "x.se", "active": "Enabled", "admin": "No",
+                    "provisioning": "Auto", "group_list": [], "last_login": last}
+
+        return [row("today", ago(0)), row("ten", ago(10)), row("hundred", ago(100)),
+                row("never", None), row("naive", ago(2)[:-1])]
+
+    def test_choices_are_offered(self):
+        assert '"last_login",\n                        "Last login",' in PAGE
+
+    def test_within(self):
+        assert run_filter(self.rows(), {"last_login": "within_7"}) == ["today", "naive"]
+        assert run_filter(self.rows(), {"last_login": "within_30"}) == ["today", "ten", "naive"]
+
+    def test_over_leaves_never_out(self):
+        assert run_filter(self.rows(), {"last_login": "over_30"}) == ["hundred"]
+        assert run_filter(self.rows(), {"last_login": "over_90"}) == ["hundred"]
+
+    def test_never(self):
+        assert run_filter(self.rows(), {"last_login": "never"}) == ["never"]
+
+    def test_no_choice_is_no_filter(self):
+        assert len(run_filter(self.rows(), {"last_login": ""})) == 5
+
+
 class TestTheSameWordsOnTheEditGroupPage:
     def test_members_status_is_enabled_or_disabled(self):
         groups = (ROOT / "pages" / "admin" / "groups.py").read_text()

@@ -94,9 +94,29 @@ FILTER_METHOD = """(rows, terms, cols, getCellValue) => {
         while (q[p] === "*") p++;
         return p === q.length;
     };
+    // Last login: "never" has no value; "within_N" is that many days back
+    // or less, "over_N" more than that (never excluded: it has its own choice).
+    // The backend's value is UTC; one with no zone is taken as UTC too.
+    const lastLogin = (row) => {
+        const value = row.last_login;
+        if (!value) return null;
+        const text = String(value);
+        const when = Date.parse(/(Z|[+-]\\d\\d:?\\d\\d)$/.test(text) ? text : text + "Z");
+        return Number.isNaN(when) ? null : when;
+    };
+    const loggedIn = (row) => {
+        if (!asked.last_login) return true;
+        const when = lastLogin(row);
+        if (asked.last_login === "never") return when === null;
+        if (when === null) return false;
+        const [kind, days] = asked.last_login.split("_");
+        const age = Date.now() - when;
+        return kind === "within" ? age <= days * 86400000 : age > days * 86400000;
+    };
     const matches = /[*?]/.test(q) ? wildcard : (text) => text.includes(q);
     const shown = rows.filter((row) =>
         ["active", "admin", "provisioning", "realm"].every((key) => !asked[key] || row[key] === asked[key]) &&
+        loggedIn(row) &&
         (!asked.group || (asked.group === "__none__"
             ? !(row.group_list || []).length
             : (row.group_list || []).includes(asked.group))) &&
@@ -261,6 +281,7 @@ async def users() -> None:
         "provisioning": "",
         "realm": "",
         "group": "",
+        "last_login": "",
     }
 
     def ask(key: str, value: str) -> None:
@@ -360,6 +381,18 @@ async def users() -> None:
                         "provisioning",
                         "Provisioning",
                         {"": "All", "Auto": "Auto", "Manual": "Manual"},
+                    ),
+                    (
+                        "last_login",
+                        "Last login",
+                        {
+                            "": "All",
+                            "within_7": "Within 7 days",
+                            "within_30": "Within 30 days",
+                            "over_30": "More than 30 days ago",
+                            "over_90": "More than 90 days ago",
+                            "never": "Never",
+                        },
                     ),
                 ]
 
