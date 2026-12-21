@@ -94,8 +94,8 @@ FILTER_METHOD = """(rows, terms, cols, getCellValue) => {
         while (q[p] === "*") p++;
         return p === q.length;
     };
-    // Last login: "never" has no value; "within_N" is that many days back
-    // or less, "over_N" more than that (never excluded: it has its own choice).
+    // Last login: "within_N" is that many days back or less, "over_N" more
+    // than that (a user who never logged in matches neither).
     // The backend's value is UTC; one with no zone is taken as UTC too.
     const lastLogin = (row) => {
         const value = row.last_login;
@@ -107,7 +107,6 @@ FILTER_METHOD = """(rows, terms, cols, getCellValue) => {
     const loggedIn = (row) => {
         if (!asked.last_login) return true;
         const when = lastLogin(row);
-        if (asked.last_login === "never") return when === null;
         if (when === null) return false;
         const [kind, days] = asked.last_login.split("_");
         const age = Date.now() - when;
@@ -391,7 +390,6 @@ async def users() -> None:
                             "within_30": "Within 30 days",
                             "over_30": "More than 30 days ago",
                             "over_90": "More than 90 days ago",
-                            "never": "Never",
                         },
                     ),
                 ]

@@ -315,9 +315,6 @@ class TestLastLoginFilter:
         assert run_filter(self.rows(), {"last_login": "over_30"}) == ["hundred"]
         assert run_filter(self.rows(), {"last_login": "over_90"}) == ["hundred"]
 
-    def test_never(self):
-        assert run_filter(self.rows(), {"last_login": "never"}) == ["never"]
-
     def test_no_choice_is_no_filter(self):
         assert len(run_filter(self.rows(), {"last_login": ""})) == 5
 
