@@ -37,7 +37,22 @@ from utils.srt import (
     TIMELINE_DOCK_KEY,
     TIMELINE_SHOW_KEY,
 )
+from utils.srt_pauses import (
+    DEFAULT_PAUSE_NOTATION,
+    DEFAULT_PAUSE_THRESHOLD,
+    PAUSE_NOTATIONS,
+    PAUSE_NOTATION_KEY,
+    PAUSE_ON_COLOURS,
+    PAUSE_SHOW_KEY,
+    PAUSE_THRESHOLDS,
+    PAUSE_THRESHOLD_KEY,
+    clean_notation,
+    clean_threshold,
+    format_pause,
+    level_colours,
+)
 from utils.player_controls import PlayerControls
+from utils.speaker_stats_view import SpeakerStatisticsDialog
 from utils.speech_timeline import SpeechTimeline
 from utils.comments_panel import CommentsPanel
 from utils.find_panel import FindPanel
@@ -241,6 +256,17 @@ def create() -> None:
             app.storage.user.get(OVERLAY_SHOW_KEY, True),
             app.storage.user.get(TIMELINE_SHOW_KEY, True),
         )
+        # Pauses between paragraphs (#202). What storage holds is not trusted:
+        # anything that is not one of the offered choices is the default.
+        editor.show_pauses = (
+            data_format != "srt" and app.storage.user.get(PAUSE_SHOW_KEY) is True
+        )
+        editor.pause_threshold = clean_threshold(
+            app.storage.user.get(PAUSE_THRESHOLD_KEY, DEFAULT_PAUSE_THRESHOLD)
+        )
+        editor.pause_notation = clean_notation(
+            app.storage.user.get(PAUSE_NOTATION_KEY, DEFAULT_PAUSE_NOTATION)
+        )
         editor.set_autoscroll(app.storage.user.get(AUTOSCROLL_KEY, False))
         editor.set_highlight_word(editor.autoscroll)
 
@@ -416,6 +442,20 @@ def create() -> None:
                     "click", info_dialog.open
                 ).tooltip("Information")
 
+                # Who spoke how much. A transcription only: a subtitle file
+                # has no speakers to count. Its own dialog and button rather
+                # than rows of Information -- a table of ten columns does not
+                # fit that box -- and an icon, like the button before it, with
+                # the name for a screen reader and for the pointer.
+                if data_format != "srt":
+                    speaker_statistics = SpeakerStatisticsDialog(editor)
+
+                    ui.button(icon="sym_o_bar_chart").props(
+                        'flat aria-label="Speaker statistics"'
+                    ).classes("editor-btn editor-icon").on(
+                        "click", speaker_statistics.open
+                    ).tooltip("Speaker statistics")
+
                 # The settings that change how the editor behaves while it is
                 # worked in: what follows the recording, the timeline, what is
                 # marked in the text. They are set now and then rather than
@@ -557,7 +597,7 @@ def create() -> None:
                         )
                         validation_skip.set_visibility(False)
                     ui.element("div").props(
-                        'id=srt-transcript-panel tabindex=-1'
+                        'id=srt-transcript-panel tabindex=-1 role=group'
                         ' aria-label="Transcript"'
                     ).style(
                         "position: absolute; width: 0; height: 0;"
@@ -593,7 +633,7 @@ def create() -> None:
                             "click", lambda: transcript.focus_caret()
                         )
                         ui.element("div").props(
-                            'id=srt-player-panel tabindex=-1'
+                            'id=srt-player-panel tabindex=-1 role=group'
                             ' aria-label="Video and settings"'
                         ).style(
                             "position: absolute; width: 0; height: 0;"
@@ -630,8 +670,15 @@ def create() -> None:
                             # short timed cue, and would cover half the
                             # video rather than read like a real subtitle.
                             if data_format == "srt":
-                                overlay = ui.element("div").classes(
-                                    "video-subtitle-overlay"
+                                # Hidden from a screen reader: it repeats
+                                # the caption the editor already holds, as
+                                # text a reader of the page can reach, and
+                                # changes with every caption. A caption burnt
+                                # into a video is not in the page either.
+                                overlay = (
+                                    ui.element("div")
+                                    .classes("video-subtitle-overlay")
+                                    .props('aria-hidden="true"')
                                 )
                                 # The overlay sizes its own type so a line
                                 # of the guideline's full length still fits
@@ -1089,6 +1136,186 @@ def create() -> None:
                                                 # say so without moving focus (WCAG 4.1.3).
                                                 flagged.props("role=status aria-live=polite")
                                                 editor.set_flagged_count_element(flagged)
+
+                            # Pauses between paragraphs (#202): a transcription
+                            # only, since a subtitle's gaps are its timing and
+                            # the strip under the video shows them. One control
+                            # for on/off and how long, the way the uncertain
+                            # words are, so "Off" is just the lowest setting.
+                            if data_format != "srt":
+                                pause_group = settings_group("Pauses")
+                                with pause_group:
+                                    with ui.row().classes(
+                                        "items-center justify-between gap-4 no-wrap w-full"
+                                    ):
+                                        pause_label = ui.label("Show pauses of:")
+                                        pause_label.classes(
+                                            "text-sm text-theme-secondary"
+                                        )
+
+                                        def paint_pause_level(choice) -> None:
+                                            """
+                                            "Off" is drawn plainly, as the
+                                            uncertain-words control does it.
+                                            """
+
+                                            remove, add = level_colours(choice)
+
+                                            pause_level.props(remove=remove)
+                                            pause_level.props(add)
+
+                                        def pause_choice(event=None) -> str:
+                                            return (
+                                                f"{editor.pause_threshold:g}"
+                                                if editor.show_pauses
+                                                else "off"
+                                            )
+
+                                        def announce_pauses() -> None:
+                                            """
+                                            Say what the change did, without
+                                            moving focus (WCAG 4.1.3).
+                                            """
+
+                                            if not editor.show_pauses:
+                                                pause_status.text = "Pauses are hidden."
+                                                return
+
+                                            # Between paragraphs and inside them.
+                                            shown = len(
+                                                editor.pauses(editor.pause_threshold)
+                                            ) + sum(
+                                                len(gaps)
+                                                for gaps in editor.inline_pauses_all(
+                                                    editor.pause_threshold
+                                                ).values()
+                                            )
+                                            unit = (
+                                                "second"
+                                                if editor.pause_threshold == 1
+                                                else "seconds"
+                                            )
+                                            pause_status.text = (
+                                                f"{shown} "
+                                                f"{'pause' if shown == 1 else 'pauses'} "
+                                                f"of {editor.pause_threshold:g} "
+                                                f"{unit} or longer shown."
+                                            )
+
+                                        def save_pause_level(event) -> None:
+                                            choice = event.sender.value
+
+                                            # The level is one of the offered
+                                            # ones, or it is "off"; clean_threshold
+                                            # settles anything else.
+                                            if choice == "off":
+                                                editor.set_pauses(False)
+                                            else:
+                                                editor.set_pauses(True, choice)
+
+                                            paint_pause_level(choice)
+                                            pause_notation_toggle.set_enabled(
+                                                editor.show_pauses
+                                            )
+                                            app.storage.user[PAUSE_SHOW_KEY] = (
+                                                editor.show_pauses
+                                            )
+                                            # What the editor accepted, so an
+                                            # unrecognised value cannot be stored.
+                                            app.storage.user[PAUSE_THRESHOLD_KEY] = (
+                                                editor.pause_threshold
+                                            )
+                                            announce_pauses()
+
+                                        pause_level = ui.toggle(
+                                            {
+                                                "off": "Off",
+                                                **{
+                                                    f"{level:g}": f"{level:g} s"
+                                                    for level in PAUSE_THRESHOLDS
+                                                },
+                                            },
+                                            value=pause_choice(),
+                                        ).props(
+                                            "dense unelevated no-caps role=group "
+                                            f"aria-labelledby={pause_label.html_id}"
+                                        )
+                                        paint_pause_level(pause_choice())
+                                        pause_level.on(
+                                            "update:model-value", save_pause_level
+                                        )
+                                        with pause_level:
+                                            ui.tooltip(
+                                                "Show a marker between two "
+                                                "paragraphs, and between two "
+                                                "words of one, when nothing was "
+                                                "said for at least this long."
+                                            )
+
+                                    # How a pause is written. Always drawn, and
+                                    # switched off while pauses are off: the
+                                    # menu is the same size with pauses off as
+                                    # with them on, as it is with the uncertain
+                                    # words, so the rows do not move under the
+                                    # pointer when the level is changed.
+                                    with ui.row().classes(
+                                        "items-center justify-between gap-4 no-wrap w-full"
+                                    ):
+                                        notation_label = ui.label("Written as:")
+                                        notation_label.classes(
+                                            "text-sm text-theme-secondary"
+                                        )
+
+                                        def save_pause_notation(event) -> None:
+                                            editor.set_pauses(
+                                                editor.show_pauses,
+                                                notation=event.sender.value,
+                                            )
+                                            app.storage.user[PAUSE_NOTATION_KEY] = (
+                                                editor.pause_notation
+                                            )
+
+                                        pause_notation_toggle = ui.toggle(
+                                            {
+                                                key: format_pause(6.4, key)
+                                                for key in PAUSE_NOTATIONS
+                                            },
+                                            value=editor.pause_notation,
+                                        ).props(
+                                            "dense unelevated no-caps role=group "
+                                            f"{PAUSE_ON_COLOURS} "
+                                            f"aria-labelledby={notation_label.html_id}"
+                                        )
+                                        pause_notation_toggle.on(
+                                            "update:model-value", save_pause_notation
+                                        )
+                                        pause_notation_toggle.set_enabled(
+                                            editor.show_pauses
+                                        )
+
+                                    # What the figure is and is not, always
+                                    # shown (the export says the same, in the
+                                    # same words): it comes from the
+                                    # transcription's timings, so a filler the
+                                    # model left out is a pause here, and
+                                    # nothing in the audio was checked.
+                                    # Everything in a machine transcription is
+                                    # approximate; that is not said of the
+                                    # pauses alone, nor is a level named as
+                                    # less exact than another.
+                                    ui.label(
+                                        "Calculated from the transcription's "
+                                        "timing, not measured in the audio."
+                                    ).classes(
+                                        "text-sm text-theme-muted "
+                                        "editor-settings-note"
+                                    )
+
+                                    pause_status = ui.label().classes("sr-only")
+                                    pause_status.props(
+                                        "role=status aria-live=polite aria-atomic=true"
+                                    )
+
 
                             # The menu is drawn at the end of the page, so Tab
                             # past its last row (or Shift+Tab before its first)

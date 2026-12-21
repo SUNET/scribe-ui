@@ -22,9 +22,20 @@ import httpx
 from nicegui import ui
 from utils.bar_chart import NBSP, amount, month_name
 from utils.chart_tables import summary_cards
+from utils.list_position import mark_item, mark_leaves
 from utils.settings import get_settings
 from utils.token import get_auth_header
 settings = get_settings()
+
+
+def has_a_name(value) -> bool:
+    """
+    Whether what is in a group's name field is a name. A field of spaces is
+    not one, and the backend is the one that decides in the end: this only
+    decides whether the button that saves is on offer (F-89, 3.3.2).
+    """
+
+    return bool(str("" if value is None else value).strip())
 
 # "Show more" only where something is cut. Which text is cut depends on the
 # card's width, so the page asks the browser: a toggle whose name and
@@ -198,14 +209,18 @@ class Group:
         def files(count) -> str:
             return f"{count}{NBSP}file" if count == 1 else f"{count}{NBSP}files"
 
-        def button(text: str, name: str, look: str, props: str, action) -> None:
+        def button(text: str, name: str, look: str, props: str, action, leaves: str = "") -> None:
             control = ui.button(text).classes(look).props(props)
+            # The buttons that leave the list for another page remember where
+            # the reader was (utils/list_position.py).
+            if leaves:
+                mark_leaves(control, leaves)
             # Set directly, not through props(): a group's name may hold a
             # quote, which the props string would take apart.
             control._props["aria-label"] = name
             control.on("click", action)
 
-        with ui.card().classes("group-card admin-card my-2"):
+        with mark_item(ui.card().classes("group-card admin-card my-2"), self.group_id):
             with ui.element("div").classes("group-layout"):
                 with ui.element("div").classes("group-info"):
                     self.name_and_description()
@@ -246,12 +261,13 @@ class Group:
                         "button-edit",
                         "color=white flat",
                         lambda: ui.navigate.to(f"/admin/stats/{self.group_id}"),
+                        leaves="statistics",
                     )
 
                     if self.name == "All users":
                         return
 
-                    button("Edit", f"Edit {self.name}", "button-edit", "color=white flat", lambda: self.edit_group())
+                    button("Edit", f"Edit {self.name}", "button-edit", "color=white flat", lambda: self.edit_group(), leaves="edit")
                     button(
                         "Delete",
                         f"Delete {self.name}",

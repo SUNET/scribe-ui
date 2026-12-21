@@ -25,6 +25,7 @@ from nicegui import background_tasks, ui, app
 from starlette.formparsers import MultiPartParser
 from typing import Callable, Optional
 from utils.settings import get_settings
+from utils.announcement_html import safe_message
 from utils.cookies import acknowledge_cookie_notice, is_cookie_notice_acknowledged
 from utils.token import (
     get_auth_header,
@@ -38,6 +39,7 @@ from utils.helpers import (
     dark_mode_save,
     sanitize_filename,
 )
+from utils.speaker_stats import job_media_seconds
 from utils.styles import (
     default_styles,
     menu_active_style,
@@ -350,6 +352,10 @@ def _show_announcement_banners(user_data: dict | None) -> None:
             f"<style>:root {{ --banner-offset: {visible_count * 40}px; }}</style>"
         )
 
+    # The message is written by an administrator and shown to everyone, so
+    # it is reduced to text, emphasis and links when it is drawn
+    # (utils/announcement_html.py); messages stored before that were never
+    # reduced.
     # JS to fix link attributes (target, rel) for all banner links
     ui.add_head_html(
         "<script>"
@@ -395,7 +401,7 @@ def _show_announcement_banners(user_data: dict | None) -> None:
                 ui.icon(style["icon"], size="sm").style(
                     f"color: {style['icon_color']};"
                 )
-                ui.html(announcement.get("message", ""), sanitize=False).style(
+                ui.html(announcement.get("message", ""), sanitize=safe_message).style(
                     "color: var(--color-text-primary); font-size: 0.95rem;"
                 )
 
@@ -1105,6 +1111,11 @@ async def page_init(
     # It is placed before the announcement banners on purpose, so that skipping
     # the navigation does not also skip a service message.
     #
+    # role=group: ARIA does not allow aria-label on a div with no role
+    # (aria-prohibited-attr, 4.1.2), so a screen reader may ignore the label
+    # or read it differently. A group allows the label and, unlike a region,
+    # is not a landmark, so it adds no stop to the landmark list.
+    #
     # aria-label was added after review feedback pointed out that landing on
     # an empty, unlabelled element reads as an "unexplained empty box" once
     # focus is visible. It now carries the page name, so arriving here reads
@@ -1116,7 +1127,8 @@ async def page_init(
     # outline still showed on arrival (outline: auto), since excluding this
     # element from our rule only stops our ring, not the browser's.
     ui.element("div").props(
-        f'id=main-content tabindex=-1 aria-label="Main content{header_text}"'
+        'id=main-content tabindex=-1 role=group'
+        f' aria-label="Main content{header_text}"'
     ).style(
         "position: absolute; width: 0; height: 0; overflow: hidden;"
         " outline: none;"
@@ -1245,6 +1257,11 @@ async def jobs_get() -> list | None:
             # Made by the recorder: the backend keeps its original, which
             # My files marks and offers for download.
             "is_recording": bool(job.get("has_original")),
+            # The recording's whole playing time, which is what is charged
+            # for. Not shown; a bulk export of the speaker statistics takes
+            # the length of each recording from it (the editor page asks its
+            # player).
+            "transcribed_seconds": job.get("transcribed_seconds"),
         }
 
         jobs.append(job_data)
@@ -2164,6 +2181,35 @@ async def __delete_files(table: ui.table, dialog: ui.dialog) -> None:
             timeout=None, close_button="Close")
 
 
+async def fetch_word_timings(uuid: str):
+    """
+    The word timings of a job, as the editor page asks the backend for them,
+    or None: they are optional, so a job without them, an answer that cannot
+    be read or a backend that does not answer leaves the file without word
+    timings and does not stop what is being done. Asked only where something
+    chosen needs them (a bulk export of the speaker statistics, or of uncertain
+    words), never for the sake of having them.
+    """
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.request(
+                "GET",
+                f"{settings.API_URL}/api/v1/transcriber/{uuid}/words",
+                headers=get_auth_header(),
+                json={
+                    "encryption_password": storage_decrypt(
+                        app.storage.user.get("encryption_password"),
+                    )
+                },
+            )
+            response.raise_for_status()
+
+        return response.json().get("result")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
 def table_bulk_export(table: ui.table) -> None:
     """
     Handle bulk export of selected completed jobs as a zip file.
@@ -2270,6 +2316,14 @@ def table_bulk_export(table: ui.table) -> None:
                     editor.parse_srt(data["result"])
                 else:
                     editor.parse_txt(data["result"])
+
+                # How long the recording is: the editor page asks its player,
+                # which a bulk export has none of, so the job's own figure.
+                # None where it is not usable, and the statistics then count
+                # to the end of the last paragraph and say so. No word
+                # timings are fetched here: the export dialog asks for them
+                # only when what is chosen needs them (fetch_word_timings).
+                editor.media_seconds = job_media_seconds(row)
                 editors.append((filename, editor))
             except httpx.HTTPError as e:
                 progress_dialog.close()

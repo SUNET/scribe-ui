@@ -22,6 +22,7 @@ import httpx
 from nicegui import ui
 from utils.bar_chart import NBSP, amount, month_name
 from utils.chart_tables import summary_cards
+from utils.list_position import mark_item, mark_leaves
 from utils.helpers import MINUTES_PER_BLOCK
 from utils.settings import get_settings
 from utils.token import get_auth_header
@@ -129,7 +130,10 @@ class Customer:
             "transcribed_minutes_last_month", "transcribed_minutes_external_last_month",
         )
 
-        with ui.card().classes("group-card customer-card admin-card my-2"):
+        with mark_item(
+            ui.card().classes("group-card customer-card admin-card my-2"),
+            self.customer_id,
+        ):
             with ui.element("div").classes("group-layout"):
                 with ui.element("div").classes("group-info"):
                     name = self.name + (f" ({self.customer_abbr})" if self.customer_abbr else "")
@@ -207,6 +211,12 @@ class Customer:
                         # Set directly, not through props(): a name may hold
                         # a quote, which the props string would take apart.
                         control._props["aria-label"] = f"{text} {self.name}"
+
+                        # Edit leaves the list: it remembers where the reader
+                        # was (utils/list_position.py).
+                        if text == "Edit":
+                            mark_leaves(control, "edit")
+
                         control.on("click", action)
 
     def blocks_used(self) -> None:

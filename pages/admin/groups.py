@@ -46,7 +46,9 @@ from utils.settings import get_settings
 from utils.token import (
     get_auth_header,
 )
+from utils.group import has_a_name
 from utils.group import TOGGLE_SCRIPT as GROUP_TOGGLE_SCRIPT, Group
+from utils.list_position import LIST_POSITION_SCRIPT, back_to_list, mark_group
 
 settings = get_settings()
 
@@ -59,7 +61,13 @@ def create_group_dialog(page: callable) -> None:
     with ui.dialog().props('aria-label="Create new group"') as create_group_dialog:
         with ui.card().style("width: 500px; max-width: 90vw;"):
             ui.label("Create new group").classes("text-2xl font-bold").props("role=heading aria-level=2")
-            name_input = ui.input("Group name").classes("w-full").props("outlined")
+            # A group has to have a name: the field says so, and Create is
+            # not on offer until there is one (F-89, 3.3.2).
+            name_input = (
+                ui.input("Group name")
+                .classes("w-full")
+                .props('outlined required hint="Required"')
+            )
             description_input = (
                 ui.textarea("Group description").classes("w-full").props("outlined")
             )
@@ -72,6 +80,9 @@ def create_group_dialog(page: callable) -> None:
             )
 
             def do_create() -> None:
+                if not has_a_name(name_input.value):
+                    return
+
                 # int(quota.value) raised a bare, unshown ValueError on
                 # anything int() rejects -- a decimal, or the field left
                 # empty -- and min=0 in props is decorative only, not
@@ -104,9 +115,15 @@ def create_group_dialog(page: callable) -> None:
                 ui.button("Cancel").classes("button-close").props(
                     "color=black flat"
                 ).on("click", lambda: create_group_dialog.close())
-                ui.button("Create").classes("default-style").props(
-                    "color=black flat"
-                ).on("click", do_create)
+                create_button = (
+                    ui.button("Create")
+                    .classes("default-style")
+                    .props("color=black flat")
+                    .on("click", do_create)
+                )
+                create_button.bind_enabled_from(
+                    name_input, "value", backward=has_a_name
+                )
 
         create_group_dialog.open()
 
@@ -205,6 +222,8 @@ async def edit_group(group_id: str) -> None:
         return
 
     ui.add_head_html(default_styles)
+    # Cancel and a Save that worked go back to the list as it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     try:
         res = httpx.get(
@@ -240,6 +259,9 @@ async def edit_group(group_id: str) -> None:
 
         with ui.element("div").classes("edit-group-actions"):
             def do_save() -> None:
+                if not has_a_name(name_input.value):
+                    return
+
                 # save_group's own int(quota_seconds) has the same unshown
                 # ValueError as create_group_dialog's copy above -- see its
                 # comment. Fixed the same way, against the field defined
@@ -265,11 +287,14 @@ async def edit_group(group_id: str) -> None:
                     quota.value,
                 )
 
-            ui.button("Save group").classes("default-style").props(
-                "color=black flat"
-            ).on("click", do_save)
+            save_button = (
+                ui.button("Save group")
+                .classes("default-style")
+                .props("color=black flat")
+                .on("click", do_save)
+            )
             ui.button("Cancel").classes("delete-style").props("color=black flat").on(
-                "click", lambda: ui.navigate.to("/admin")
+                "click", lambda: back_to_list("/admin")
             )
 
     with ui.card().classes("edit-group-card admin-card"):
@@ -278,8 +303,13 @@ async def edit_group(group_id: str) -> None:
         with ui.element("div").classes("edit-group-fields"):
             name_input = (
                 ui.input("Group name", value=group["name"])
-                .props("outlined")
+                .props('outlined required hint="Required"')
                 .classes("edit-group-name")
+            )
+            # Save is not on offer while the name is empty, the same as
+            # Create (the button is made above, before the field exists).
+            save_button.bind_enabled_from(
+                name_input, "value", backward=has_a_name
             )
             quota = (
                 ui.input(
@@ -379,6 +409,8 @@ async def statistics(group_id: str) -> None:
 
     ui.add_head_html(default_styles)
     ui.add_head_html(chart_head())
+    # Back to groups goes to the list as it was left.
+    ui.add_head_html(LIST_POSITION_SCRIPT)
 
     stats = user_statistics_get(group_id=group_id)
 
@@ -429,7 +461,16 @@ async def statistics(group_id: str) -> None:
     def minutes_of(value) -> str:
         return amount(value, decimals=decimals)
 
-    ui.label("Group statistics").classes("text-3xl font-bold mb-4").props("role=heading aria-level=1")
+    # The title and the way back, as on Edit group.
+    with ui.element("div").classes("edit-group-header mb-4"):
+        ui.label("Group statistics").classes("text-3xl font-bold edit-group-title").props(
+            "role=heading aria-level=1"
+        )
+
+        with ui.element("div").classes("edit-group-actions"):
+            ui.button("Back to groups").classes("delete-style").props("color=black flat").on(
+                "click", lambda: back_to_list("/admin")
+            )
 
     with ui.element("div").classes("stats-container w-full"):
         # The summary as cards, like the files on /home: a name, and a line
@@ -606,6 +647,8 @@ def create() -> None:
 
         ui.add_head_html(default_styles)
         ui.add_head_html(GROUP_TOGGLE_SCRIPT)
+        # Back from a group's Statistics or Edit, the list is as it was left.
+        ui.add_head_html(LIST_POSITION_SCRIPT)
 
         with ui.row().style(
             "justify-content: space-between; align-items: center; width: 100%;"
@@ -690,6 +733,9 @@ def create() -> None:
                                     "width: 100%; background-color: var(--color-bg-surface);"
                                 )
                             )
+                            # Named, so the ones that were open can be opened
+                            # again on the way back (utils/list_position.py).
+                            mark_group(expansions[customer_name], customer_name)
 
                         if group["name"] == "All users":
                             g.create_card()

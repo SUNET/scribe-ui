@@ -967,6 +967,7 @@ def panel(view, editor, monkeypatch):
         "previous",
         "next",
         "words_button",
+        "words_quote",
         "detail",
         "remove_button",
         "cancel_button",
@@ -1001,7 +1002,7 @@ class TestThePanel:
         assert panel.pending == (editor.captions[0], 4, 11)
         assert panel.text.value == ""
         assert panel.heading.text == "New comment"
-        assert panel.words_button.text == "\u201ctv\u00e5 tre\u201d"
+        assert panel.words_quote.text == "\u201ctv\u00e5 tre\u201d"
         assert panel.detail.text == "A \u00b7 00:00:00.000"
         assert panel.focused == 1
 
@@ -2077,7 +2078,8 @@ class TestTheStyles:
         return rule[: rule.index("}")]
 
     def test_it_has_its_own_colour_in_both_themes(self):
-        assert self.css().count("--color-comment-line:") == 2
+        # Light, dark, and the same two again under prefers-contrast: more.
+        assert self.css().count("--color-comment-line:") == 4
 
     def test_remove_and_cancel_do_not_use_the_light_primary_blue(self):
         # Quasar's primary blue on white is 3.06:1, under 4.5:1 for 14px

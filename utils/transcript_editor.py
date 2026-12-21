@@ -39,6 +39,7 @@ from nicegui import ui
 
 from utils.caption import SRTCaption
 from utils.common import focus_element
+from utils.page_language import language_tag
 from utils.quick_jump import (
     NOT_IN_A_TRANSCRIPTION,
     hint as quick_jump_hint,
@@ -48,6 +49,7 @@ from utils.quick_jump import (
     parse_jump,
 )
 from utils.settings import get_settings
+from utils.srt_pauses import format_pause, spoken_pause
 from utils.srt_review import EDIT_TOOLTIP, REVIEW_TOOLTIP
 
 settings = get_settings()
@@ -122,6 +124,7 @@ class TranscriptBody(
     def __init__(self) -> None:
         super().__init__()
         self._props["blocks"] = []
+        self._props["textLanguage"] = ""
         self._props["activeId"] = -1
         self._props["reviewId"] = -1
         self._props["mutedIds"] = []
@@ -146,6 +149,15 @@ class TranscriptBody(
         # deliberately not taken.
         self._props["characterLimit"] = settings.CHARACTER_LIMIT
         self._props["maxSubtitleLines"] = settings.MAX_SUBTITLE_LINES
+
+    def set_text_language(self, tag: Optional[str]) -> None:
+        """
+        The language the captions are written in, as a tag for `lang` (see
+        utils/page_language.py); None where it is not known.
+        """
+
+        self._props["textLanguage"] = tag or ""
+        self.update()
 
     def set_speakers(self, speakers: List[str], unused: List[str]) -> None:
         self._props["speakers"] = speakers
@@ -675,6 +687,9 @@ class TranscriptEditor:
 
         self.body = TranscriptBody().classes("w-full")
         self.body.set_subtitle_mode(self.editor.data_format == "srt")
+        # What the text is written in, so a screen reader reads it in that
+        # language and not the page's (3.1.2).
+        self.body.set_text_language(language_tag(self.editor.language))
         # "My edits" can already be on when the page loads -- it is a saved
         # preference, restored onto the editor before build() runs (see
         # restore_review_state). TranscriptBody starts every client with it
@@ -731,6 +746,22 @@ class TranscriptEditor:
 
         subtitles = self.editor.data_format == "srt"
 
+        # Pauses are for a transcription only (#202): a subtitle's gaps are
+        # its timing, which the strip under the video already shows. Worked
+        # out once for the whole set, from the captions as they are now.
+        pauses = (
+            self.editor.pauses(self.editor.pause_threshold)
+            if self.editor.show_pauses and not subtitles
+            else {}
+        )
+
+        # And inside a paragraph, between two of its words, at the same level.
+        within = (
+            self.editor.inline_pauses_all(self.editor.pause_threshold)
+            if self.editor.show_pauses and not subtitles
+            else {}
+        )
+
         blocks = []
 
         for caption in self.editor.captions:
@@ -740,7 +771,15 @@ class TranscriptEditor:
                 "start_label": format_time_label(caption.get_start_seconds()),
                 "end_label": format_time_label(caption.get_end_seconds()),
                 "runs": self.editor.review_runs(
-                    caption, per_word=self.editor.highlight_word
+                    caption,
+                    per_word=self.editor.highlight_word,
+                    pauses={
+                        word: {
+                            "label": format_pause(gap, self.editor.pause_notation),
+                            "spoken": spoken_pause(gap),
+                        }
+                        for word, gap in within.get(caption.index, {}).items()
+                    },
                 ),
                 "invalid": not caption.is_valid,
                 # Only warnings: marked amber, as the validation panel draws
@@ -751,6 +790,17 @@ class TranscriptEditor:
 
             if subtitles:
                 block["line_counts"] = self.editor.caption_line_counts(caption)
+
+            gap = pauses.get(caption.index)
+
+            if gap is not None:
+                # Text only: the component draws it with {{ }}, never as
+                # HTML. "spoken" is what a screen reader is given in place of
+                # the notation's brackets and full stop.
+                block["pause"] = {
+                    "label": format_pause(gap, self.editor.pause_notation),
+                    "spoken": spoken_pause(gap),
+                }
 
             blocks.append(block)
 
@@ -1974,9 +2024,37 @@ class TranscriptEditor:
             if self.apply_time(caption, start, end):
                 return
 
-        # Nothing usable was typed, or applying it was refused: put the real
-        # value back rather than leave the input showing text that was never
-        # saved.
+        if seconds is None:
+            # Nothing was changed, and the input is about to show the old
+            # value again: say so, since a field that quietly changes back
+            # leaves the reader wondering whether anything was saved
+            # (WCAG 3.3.1, 3.3.3). What was typed is not repeated: the
+            # reader can see the old value and the form that is wanted.
+            current = format_time_label(
+                caption.get_start_seconds()
+                if edge == "start"
+                else caption.get_end_seconds()
+            )
+            # Subtitles have numbers, and a toast stays until it is closed,
+            # possibly with the caret somewhere else by then: say which
+            # caption it was. A transcription has no numbers to name.
+            which = (
+                f"{edge} time for caption #{caption.index}"
+                if self.editor.data_format == "srt"
+                else f"{edge} time"
+            )
+            ui.notify(
+                f"That is not a time, so the {which} is still {current}. "
+                f"Write it as hours:minutes:seconds.milliseconds, "
+                f"like {current}.",
+                type="warning",
+                timeout=None,
+                close_button="Close",
+            )
+
+        # Nothing usable was typed, or applying it was refused (apply_time
+        # has said why): put the real value back rather than leave the input
+        # showing text that was never saved.
         self.refresh()
 
     # ── quick jump ──────────────────────────────────────────────────────────

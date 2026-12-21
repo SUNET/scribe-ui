@@ -33,6 +33,7 @@ changes (4.1.3).
 
 import html
 import time
+from typing import Optional
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -61,6 +62,24 @@ def when(moment: float, now: float, zone) -> str:
         return then.strftime("%H:%M:%S")
 
     return f"{then.day} {then.strftime('%b')}, {then.strftime('%H:%M:%S')}"
+
+
+ACTIVITY_WORDS = {"working": "Working", "idle": "Idle"}
+
+
+def activity_pill(state: Optional[str]) -> str:
+    """
+    "Working" (a filled dot) or "Idle" (a ring) as a pill like Online and
+    Offline; nothing for None. The words carry it, the colour is a help.
+    """
+
+    if state not in ACTIVITY_WORDS:
+        return ""
+
+    return (
+        f'<span class="health-state is-{state}"><span class="health-dot" aria-hidden="true"></span>'
+        f"{ACTIVITY_WORDS[state]}</span>"
+    )
 
 
 def summary_sentence(worker: wh.Worker, now: float, zone) -> str:
@@ -92,8 +111,12 @@ def summary_sentence(worker: wh.Worker, now: float, zone) -> str:
         return "No figures in the last 30 minutes."
 
     lead = "The last 30 minutes" if worker.online else "Before that"
+    state = wh.activity(worker, now)
+    # Said first, in the sentence read out with the figures; the pill is
+    # not announced when it changes (a queue would make it chatty).
+    said = f"{ACTIVITY_WORDS[state]} now. " if state in ACTIVITY_WORDS else ""
 
-    return f"{lead}: {', '.join(parts)}."
+    return f"{said}{lead}: {', '.join(parts)}."
 
 
 def tiles(worker: wh.Worker, now: float, zone) -> str:
@@ -318,9 +341,13 @@ class WorkerCard:
             if worker.online
             else '<span class="health-state is-offline"><span class="health-dot" aria-hidden="true"></span>Offline</span>'
         )
+        # What the GPUs are doing, beside whether the worker is up: words
+        # and a shape, as the state. Only for a worker that is online and has
+        # GPU figures; an offline worker's is not known, so nothing is said.
+        state = activity_pill(wh.activity(worker, now)) + state
 
         self.card.classes(remove="is-offline" if worker.online else "", add="" if worker.online else "is-offline")
-        self.set(self.head, f'<div class="health-head"><h2 id="{self.heading}">{name}</h2>{state}</div>')
+        self.set(self.head, f'<div class="health-head"><h2 id="{self.heading}">{name}</h2><div class="health-states">{state}</div></div>')
         # An offline worker's last heartbeat. The line keeps its height,
         # empty, on an online worker, so the figures sit as far below the
         # name on every card and the closed cards are the same height.
@@ -396,7 +423,14 @@ async def health() -> None:
             with ui.element("div"):
                 ui.label("System status").classes("text-3xl font-bold").props("role=heading aria-level=1")
                 # Said when it changes, and only then (4.1.3).
-                count = ui.label("").classes("health-count").props("role=status")
+                # The count of online and offline is said when it changes,
+                # and only then. What the online ones are doing (working or
+                # idle) follows as plain text beside it, outside the live
+                # region: it changes with every job, and would be read out
+                # each time (4.1.3).
+                with ui.element("div").classes("health-count"):
+                    count = ui.label("").classes("health-count-part").props("role=status")
+                    activity = ui.label(".").classes("health-count-part")
 
             with ui.element("div").classes("health-controls"):
                 ui.label("Update").classes("health-refresh-label").props('id="health-refresh-label"')
@@ -509,10 +543,15 @@ async def health() -> None:
 
             away_order = names
 
-        line = wh.count_line(shown)
+        line = wh.count_head(shown)
 
         if count.text != line:
             count.set_text(line)
+
+        tail = wh.activity_tail(shown, now) if shown else "."
+
+        if activity.text != tail:
+            activity.set_text(tail)
 
         updated.set_text(f"Updated {clock(now, zone, seconds=True)}")
 

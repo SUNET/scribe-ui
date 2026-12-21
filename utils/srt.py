@@ -27,6 +27,13 @@ from utils.common import get_auth_header
 from utils.settings import get_settings
 from utils.srt_comments import CommentsMixin
 from utils.srt_export import ExportMixin
+from utils.srt_pauses import (
+    DEFAULT_PAUSE_NOTATION,
+    DEFAULT_PAUSE_THRESHOLD,
+    PauseMixin,
+    clean_notation,
+    clean_threshold,
+)
 from utils.srt_render import RenderMixin, CHARACTER_LIMIT_EXCEEDED_COLOR
 from utils.srt_review import (
     AUTOSCROLL_KEY,
@@ -68,7 +75,9 @@ __all__ = [
 settings = get_settings()
 
 
-class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixin):
+class SRTEditor(
+    ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixin, PauseMixin
+):
     def __init__(self, uuid: str, srt_format: str, filename: str):
         """
         Initialize the SRT editor with empty captions and other properties.
@@ -163,12 +172,27 @@ class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixi
         # viewer would see rather than adding anything to read.
         self.show_subtitle_overlay = True
         self.review_sensitivity = DEFAULT_REVIEW_SENSITIVITY
+        # Pauses between paragraphs (#202): off until the reader asks, and
+        # then drawn from this many seconds. The level and the notation are
+        # kept while it is off so that turning it on again lands where the
+        # reader left it. Never part of the transcript or of a save.
+        self.show_pauses = False
+        self.pause_threshold = DEFAULT_PAUSE_THRESHOLD
+        self.pause_notation = DEFAULT_PAUSE_NOTATION
         self.flagged_count_element = None
 
         # Initialize undo/redo manager
         self.undo_redo_manager = UndoRedoManager()
         self.undo_button = None
         self.redo_button = None
+
+        # The words of the transcript as it was read in, one flat list, so
+        # that "has the text been changed?" can be answered by comparing: the
+        # marks on edited words miss a word that was only taken away. None
+        # where nothing was read in. Only the words are kept, not the timing
+        # or who said them, since splitting, joining and renaming do not
+        # change the text.
+        self.loaded_words: Optional[List[str]] = None
 
         # Track unsaved changes
         self._has_unsaved_changes = False
@@ -873,6 +897,9 @@ class SRTEditor(ReviewMixin, SearchMixin, ExportMixin, RenderMixin, CommentsMixi
             self.speakers.add(segment.get("speaker", ""))
 
         self.renumber_captions()
+        self.loaded_words = [
+            word for caption in self.captions for word in caption.text.split()
+        ]
 
     def tidy_segments(self, raw_segments: list) -> list:
         """

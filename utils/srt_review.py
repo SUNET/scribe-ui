@@ -34,6 +34,7 @@ from typing import List, Optional
 
 from utils.caption import SRTCaption
 from utils.settings import get_settings
+from utils.srt_pauses import clean_notation, clean_threshold
 
 settings = get_settings()
 
@@ -830,6 +831,29 @@ class ReviewMixin:
         self.refresh_display(force_full_refresh=True)
 
 
+    def set_pauses(
+        self,
+        show: bool,
+        threshold=None,
+        notation=None,
+    ) -> None:
+        """
+        Show or hide the pauses between paragraphs, and choose how long a gap
+        has to be and how it is written. Values that are not one of the
+        offered choices are the defaults (see srt_pauses.clean_threshold).
+        Nothing here touches the captions: a pause is drawn, never stored.
+        """
+
+        self.show_pauses = bool(show)
+
+        if threshold is not None:
+            self.pause_threshold = clean_threshold(threshold)
+
+        if notation is not None:
+            self.pause_notation = clean_notation(notation)
+
+        self.refresh_display(force_full_refresh=True)
+
     def set_show_highlights(self, show: bool) -> None:
         """
         Show or hide the reader's highlights.
@@ -1018,6 +1042,7 @@ class ReviewMixin:
         caption: SRTCaption,
         text: Optional[str] = None,
         per_word: bool = False,
+        pauses: Optional[dict] = None,
     ) -> list:
         """
         A block's text split into runs, marking the words worth reviewing.
@@ -1034,6 +1059,10 @@ class ReviewMixin:
         the audio word by word. While the reader's own words are being marked,
         the split alone is needed: a word cannot be marked as changed part way
         through being typed unless it is already a run by itself.
+
+        `pauses` is the marker to draw after a word, by the word's index
+        (srt_pauses): the word is a run of its own and carries it as "pause",
+        so the marker is drawn beside the text and never in it.
 
         Either way it costs one element per word, so neither is done unless
         something needs it.
@@ -1056,6 +1085,7 @@ class ReviewMixin:
             and not per_word
             and not highlighted
             and not commented
+            and not pauses
         ):
             return [{"t": source, "flag": False}]
 
@@ -1064,7 +1094,11 @@ class ReviewMixin:
         # audio does. So does a highlight, while they are shown. Nor does a
         # comment.
         one_run_per_word = (
-            per_word or self.show_my_edits or bool(highlighted) or commented
+            per_word
+            or self.show_my_edits
+            or bool(highlighted)
+            or commented
+            or bool(pauses)
         )
 
         words = self.aligned_words(caption, source)
@@ -1163,6 +1197,11 @@ class ReviewMixin:
             # wherever nothing has been edited.
             if edited:
                 run["edit"] = True
+
+            # A pause after this word, text only: the component draws it
+            # beside the word, and nothing of it is part of the text.
+            if pauses and index - 1 in pauses:
+                run["pause"] = pauses[index - 1]
 
             # A word in a comment says which one, and the first and last word
             # of it say so too -- the first carries the text, which is what a

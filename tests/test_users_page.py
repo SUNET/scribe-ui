@@ -287,6 +287,38 @@ class TestTheFilterInTheBrowser:
         assert run_filter(ROWS, {"provisioning": "Manual"}) == ["erik.lund@gu.se"]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+class TestLastLoginFilter:
+    @staticmethod
+    def rows():
+        from datetime import datetime, timedelta, timezone
+
+        def ago(days):
+            when = datetime.now(timezone.utc) - timedelta(days=days)
+            return when.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+        def row(name, last):
+            return {"username": name, "realm": "x.se", "active": "Enabled", "admin": "No",
+                    "provisioning": "Auto", "group_list": [], "last_login": last}
+
+        return [row("today", ago(0)), row("ten", ago(10)), row("hundred", ago(100)),
+                row("never", None), row("naive", ago(2)[:-1])]
+
+    def test_choices_are_offered(self):
+        assert '"last_login",\n                        "Last login",' in PAGE
+
+    def test_within(self):
+        assert run_filter(self.rows(), {"last_login": "within_7"}) == ["today", "naive"]
+        assert run_filter(self.rows(), {"last_login": "within_30"}) == ["today", "ten", "naive"]
+
+    def test_over_leaves_never_out(self):
+        assert run_filter(self.rows(), {"last_login": "over_30"}) == ["hundred"]
+        assert run_filter(self.rows(), {"last_login": "over_90"}) == ["hundred"]
+
+    def test_no_choice_is_no_filter(self):
+        assert len(run_filter(self.rows(), {"last_login": ""})) == 5
+
+
 class TestTheSameWordsOnTheEditGroupPage:
     def test_members_status_is_enabled_or_disabled(self):
         groups = (ROOT / "pages" / "admin" / "groups.py").read_text()
@@ -295,3 +327,61 @@ class TestTheSameWordsOnTheEditGroupPage:
         assert 'user["active"] = "Enabled" if user.get("active", True) else "Disabled"' in edit
         assert '"name": "active",\n                    "label": "Status",' in edit
         assert '"label": "Active"' not in groups
+
+
+class TestLastLogin:
+    def test_shown_in_the_readers_zone(self):
+        from zoneinfo import ZoneInfo
+
+        from pages.admin.users import format_last_login
+
+        value = "2026-12-15T10:23:01.123456Z"
+        assert format_last_login(value) == "2026-12-15 10:23"
+        assert format_last_login(value, ZoneInfo("Europe/Stockholm")) == "2026-12-15 11:23"
+        assert format_last_login(value, ZoneInfo("Asia/Tokyo")) == "2026-12-15 19:23"
+
+    def test_summer_time_follows_the_zone(self):
+        from zoneinfo import ZoneInfo
+
+        from pages.admin.users import format_last_login
+
+        assert format_last_login("2026-07-01T10:00:00Z", ZoneInfo("Europe/Stockholm")) == "2026-07-01 12:00"
+
+    def test_a_value_without_a_zone_is_taken_as_utc(self):
+        from zoneinfo import ZoneInfo
+
+        from pages.admin.users import format_last_login
+
+        assert format_last_login("2026-12-15 10:23:01", ZoneInfo("Europe/Stockholm")) == "2026-12-15 11:23"
+
+    def test_never_when_missing_and_the_text_when_unreadable(self):
+        from pages.admin.users import format_last_login
+
+        assert format_last_login(None) == "Never"
+        assert format_last_login("") == "Never"
+        assert format_last_login("garbage") == "garbage"
+
+    def test_the_zone_is_the_one_on_the_user_page_and_utc_if_unknown(self):
+        from unittest.mock import patch
+
+        from pages.admin.users import reader_zone
+
+        with patch("pages.admin.users.app") as app:
+            app.storage.user = {"timezone": "Europe/Stockholm"}
+            assert reader_zone()[1] == "Europe/Stockholm"
+            app.storage.user = {"timezone": "Not/AZone"}
+            assert reader_zone()[1] == "UTC"
+            app.storage.user = {}
+            assert reader_zone()[1] == "UTC"
+
+    def test_the_column_names_the_zone_and_sorts_on_the_iso_value(self):
+        column = PAGE[PAGE.index('"name": "last_login",') :]
+        column = column[: column.index("},")]
+        assert 'f"Last login ({zone_name})"' in column
+        assert '"field": "last_login_display"' in column
+        assert '"sortable": True' in column
+        assert "rowA.last_login" in column and "rowB.last_login" in column
+
+    def test_the_card_on_a_phone_has_it_too(self):
+        item = PAGE[PAGE.index('"item",') :]
+        assert "props.row.last_login_display" in item

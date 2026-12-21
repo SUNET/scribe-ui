@@ -39,9 +39,10 @@ export default {
       <div
         class="transcript-body"
         contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
         spellcheck="false"
         :aria-label="subtitleMode ? 'Captions' : 'Transcript'"
-        aria-multiline="true"
         aria-describedby="transcript-editor-keys"
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         @input="onInput"
@@ -55,6 +56,11 @@ export default {
         @dragover.prevent
         ref="body"
       ><template v-for="block in blocks" :key="blockKey(block)"><div
+          v-if="block.pause"
+          class="transcript-pause"
+          contenteditable="false"
+          role="note"
+        ><span aria-hidden="true">{{ block.pause.label }}</span><span class="sr-only">{{ block.pause.spoken }}</span></div><div
           class="transcript-gutter"
           contenteditable="false"
           :data-id="block.id"
@@ -78,7 +84,7 @@ export default {
             class="transcript-speaker"
             title="Who is speaking. Click to assign a different speaker, rename one, or add one."
             role="button"
-            :aria-label="'Speaker: ' + block.speaker + '. Activate to change.'"
+            :aria-label="'Speaker: ' + block.speaker + (block.pause ? '. ' + block.pause.spoken + ' before this paragraph' : '') + '. Activate to change.'"
             aria-haspopup="true"
             :aria-expanded="String(menu.open && menu.id === block.id)"
             :tabindex="controlTabindex(block.id, 'speaker')"
@@ -86,7 +92,7 @@ export default {
             data-col="speaker"
             @focus="setActiveControl(block.id, 'speaker')"
             @keydown="onControlKeydown($event, block.id, 'speaker')"
-          >{{ block.speaker }}</span><span v-if="!subtitleMode" class="transcript-colon">:</span></div><div
+          >{{ block.speaker }}</span><span v-if="!subtitleMode" class="transcript-colon" aria-hidden="true">:</span></div><div
           class="transcript-cell"
           :class="{ 'transcript-cell-active': block.id === activeId, 'transcript-cell-editing': block.id === caretId, 'transcript-cell-invalid': block.invalid, 'transcript-cell-warning': block.warning, 'transcript-cell-reviewing': block.id === reviewId, 'transcript-cell-muted': mutedIds.includes(block.id), 'transcript-cell-commenting': block.id === commentId }"
           :data-id="block.id"
@@ -206,12 +212,14 @@ export default {
                   @click.stop="$emit('deleteblock', { id: block.id })"
                 ><q-icon name="delete_outline" size="16px" /><q-tooltip>Delete caption</q-tooltip></div></div></div><div
               class="transcript-text"
+              :lang="textLanguage || null"
               :data-id="block.id"
-            ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div><div
+            ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-pause-after="run.pause ? run.pause.label : null" :data-pause-spoken="run.pause ? run.pause.spoken : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div><div
             v-else
             class="transcript-text"
+            :lang="textLanguage || null"
             :data-id="block.id"
-          ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div></template></div>
+          ><span v-for="(run, i) in block.runs" :key="i" :class="runClass(run)" :role="run.hl ? 'mark' : null" :data-review="run.flag ? reviewLabel : null" :data-edit="editLabel" :aria-label="run.flag ? reviewLabel : (run.edit ? editLabel : null)" :data-comment="run.cm" :data-comment-current="isCommentOnShow(run, block) ? '' : null" :aria-description="run.cf ? 'Comment: ' + run.ct : null" :data-pause-after="run.pause ? run.pause.label : null" :data-pause-spoken="run.pause ? run.pause.spoken : null" :data-s="run.s" :data-e="run.e">{{ run.t }}</span><br v-if="!block.runs || block.runs.length === 0"></div></div></template></div>
 
       <!-- What the keys do and where the caret is, for a screen reader:
            outside the contenteditable, or they would be read as part of the
@@ -294,6 +302,11 @@ export default {
   `,
   props: {
     blocks: { type: Array, default: () => [] },
+    // The language the text is written in, as a BCP 47 tag ("sv"), put on
+    // each caption's text and nothing else: the speaker names, times and
+    // controls around it are the interface's, in English (3.1.2). Empty when
+    // the job's language is not known, which leaves the page's own.
+    textLanguage: { type: String, default: "" },
     activeId: { type: Number, default: -1 },
     // The caption whose validation issue the panel under the video is
     // showing (utils/validation_panel.py); -1 when none is.

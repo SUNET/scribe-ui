@@ -62,6 +62,13 @@ theme_styles = """
            others). #5f5f5f clears all three with room: 6.39:1, 5.8:1,
            5.3:1. */
         --color-text-muted: #5f5f5f;
+        /* One step quieter than muted, and still readable: the lightest
+           grey that clears 4.5:1 on the white page is #767676 (4.54:1).
+           For what should sit back from the text and the timing -- the
+           caption numbers -- where opacity: 0.7 on muted had made them
+           3.23:1 (1.4.3). Opacity lowers the contrast of whatever it is on,
+           so a quieter text is a colour of its own, never a transparency. */
+        --color-text-faint: #767676;
         --color-text-on-brand: #ffffff;
 
         /* A grey rule, not a black one. Pure black borders drew every button
@@ -221,6 +228,8 @@ theme_styles = """
         --color-text-secondary: #c7ccd3;
         --color-text-tertiary: #a7aeb8;
         --color-text-muted: #9aa1ab;
+        /* Quieter than muted: 6.60:1 on the page, 5.58:1 on the surface. */
+        --color-text-faint: #8a919b;
         --color-text-on-brand: #ffffff;
 
         /* #3a3f47/#2c3038 measured 1.98:1 and 1.34:1 against the dark
@@ -326,6 +335,123 @@ theme_styles = """
         --color-chart-wow-positive: #66bb6a;
         --color-chart-wow-negative: #ef5350;
         --color-chart-wow-neutral: #b0b0b0;
+    }
+
+    /* ── More contrast (the operating system's own setting) ──
+       @media (prefers-contrast: more) is what someone has chosen in macOS,
+       iOS, Windows or Android; nothing in the app asks for it. Text is at
+       least 7:1 and lines, icons and borders at least 4.5:1, on the page and
+       on every surface they are read on (tests/test_prefers_contrast.py
+       measures each pair). Only the tokens that carry text, lines and
+       colours change: the surfaces, the washes and the buttons' fills stay,
+       so nothing moves. After both theme blocks above, same specificity, so
+       these win. */
+    @media (prefers-contrast: more) {
+        .body--light {
+            --color-text-primary: #000000;
+            --color-text-secondary: #111827;
+            --color-text-tertiary: #343b47;
+            --color-text-muted: #404040;
+            --color-text-faint: #4d4d4d;
+            --color-border: #1f2937;
+            --color-border-subtle: #4b5563;
+            --color-text-danger: #8f1919;
+            --color-text-delete: #721c24;
+            --color-status-ok-border: #1b5e20;
+            --color-status-error-border: #8f1919;
+            --color-severity-info-border: #0b3d91;
+            --color-severity-info-icon: #0b3d91;
+            --color-severity-info-link: #0b3d91;
+            --color-severity-maint-border: #8a3b00;
+            --color-severity-maint-icon: #8a3b00;
+            --color-severity-maint-link: #7a2e00;
+            --color-severity-incident-border: #8b0000;
+            --color-severity-incident-icon: #8b0000;
+            --color-severity-incident-link: #7f0000;
+            --color-warning-border: #7c3a00;
+            --color-warning-icon: #92400e;
+            --color-review-accent: #4c2fa6;
+            --color-review-text: #1e1048;
+            --color-edit-accent: #0b5c50;
+            --color-edit-text: #0a2f29;
+            --color-highlight-frame: #5c4700;
+            --color-highlight-text: #000000;
+            --color-comment-line: #7a0d4e;
+            --color-find-line: #1d4e75;
+            --color-help-about-icon: #1e3a8a;
+            --color-help-privacy-icon: #78350f;
+            --color-help-support-icon: #14532d;
+            --color-chart-bar-current: #3730a3;
+            --color-chart-bar-previous: #047857;
+            --color-chart-bar-primary: #082954;
+            --color-chart-bar-secondary: #2e6b32;
+            --color-chart-line-cpu: #1d4ed8;
+            --color-chart-line-memory: #047857;
+            --color-chart-line-gpu: #6d28d9;
+            --color-chart-line-gpu-mem: #92400e;
+            --color-chart-wow-positive: #1b5e20;
+            --color-chart-wow-negative: #8f1919;
+            --color-chart-wow-neutral: #595959;
+            --color-brand-primary: #082954;
+            --color-stats-heading: #000000;
+            --color-stats-text: #1f2937;
+            --color-btn-delete-text: #721c24;
+            --focus-ring-width: 4px;
+        }
+        .body--dark {
+            --color-text-primary: #ffffff;
+            --color-text-secondary: #f3f4f6;
+            --color-text-tertiary: #e0e3e7;
+            --color-text-muted: #d1d5db;
+            --color-text-faint: #c3c8cf;
+            --color-border: #e5e7eb;
+            --color-border-subtle: #b8bec7;
+            --color-text-danger: #ffa8a0;
+            --color-text-delete: #ffb4b4;
+            --color-status-ok-border: #81c784;
+            --color-status-error-border: #ffa8a0;
+            --color-severity-info-border: #90caf9;
+            --color-severity-info-icon: #90caf9;
+            --color-severity-info-link: #90caf9;
+            --color-severity-maint-border: #ffd699;
+            --color-severity-maint-icon: #ffd699;
+            --color-severity-maint-link: #ffd699;
+            --color-severity-incident-border: #ffb3b3;
+            --color-severity-incident-icon: #ffb3b3;
+            --color-severity-incident-link: #ffb3b3;
+            --color-warning-border: #ffd54f;
+            --color-warning-icon: #ffd54f;
+            --color-review-accent: #cfc2ff;
+            --color-review-text: #ffffff;
+            --color-edit-accent: #8fe3d3;
+            --color-edit-text: #ffffff;
+            --color-highlight-frame: #ffe082;
+            --color-highlight-text: #ffffff;
+            --color-comment-line: #ffb3de;
+            --color-find-line: #b3d4f2;
+            --color-help-about-icon: #90caf9;
+            --color-help-privacy-icon: #ffd699;
+            --color-help-support-icon: #a5d6a7;
+            --color-chart-bar-current: #a5b4fc;
+            --color-chart-bar-previous: #6ee7b7;
+            --color-chart-bar-primary: #90caf9;
+            --color-chart-bar-secondary: #81c784;
+            --color-chart-line-cpu: #93c5fd;
+            --color-chart-line-memory: #6ee7b7;
+            --color-chart-line-gpu: #c4b5fd;
+            --color-chart-line-gpu-mem: #fcd34d;
+            --color-chart-wow-positive: #81c784;
+            --color-chart-wow-negative: #ffa8a0;
+            --color-chart-wow-neutral: #d1d5db;
+            --color-brand-primary: #9cc9f0;
+            --color-stats-heading: #ffffff;
+            --color-stats-text: #e0e3e7;
+            --color-btn-delete-text: #ffb4b4;
+            --color-btn-delete-border: var(--color-border-subtle);
+            --color-btn-primary-border: #90caf9;
+            --color-btn-edit-border: #90caf9;
+            --focus-ring-width: 4px;
+        }
     }
 
     /* ── Dark mode overrides for Quasar components ── */
@@ -1078,7 +1204,7 @@ theme_styles = """
             .q-toggle:focus-visible,
             [tabindex]:focus-visible
         ):not([tabindex="-1"]):not(input):not(textarea):not([contenteditable]) {
-            outline: 3px solid var(--color-brand-primary) !important;
+            outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary) !important;
             outline-offset: 2px !important;
         }
     }
@@ -1111,7 +1237,7 @@ theme_styles = """
         body.scribe-user-is-tabbing input:focus-visible,
         body.scribe-user-is-tabbing textarea:focus-visible,
         body.scribe-user-is-tabbing [contenteditable]:focus-visible {
-            outline: 3px solid var(--color-brand-primary) !important;
+            outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary) !important;
             outline-offset: 2px !important;
         }
     }
@@ -1495,7 +1621,9 @@ theme_styles = """
         max-width: 100%;
     }
 
-    /* ── Admin: user provisioning (pages/admin/rules.py) ── */
+    /* ── Admin: user provisioning (pages/admin/rules.py) ──
+       The announcements page (pages/admin/announcements.py) uses the same
+       header, table and cards, so these classes are shared. */
     /* The title and the actions: side by side, the actions under the title
        on a phone and sharing its width. */
     .rules-header {
@@ -1709,6 +1837,116 @@ theme_styles = """
     }
 
     /* ── Summary cards (group statistics, Groups) ── */
+    /* The speaker statistics of a transcription: a dialog wider than the
+       information box (a table of ten columns, which scrolls in its own
+       region where it is wider than the card), the same look inside. */
+    .speaker-stats-dialog .q-dialog__inner--minimized > div {
+        max-width: min(60rem, 96vw) !important;
+        width: 100%;
+    }
+    .speaker-stats-card {
+        width: 100%;
+        gap: 1rem;
+    }
+    /* No padding below: the footer sticks at the edge of what it scrolls in,
+       and with the card's own 1rem under it the text scrolled past through
+       that 1rem, under Close. The footer carries the space instead. Two
+       classes, so the card's own padding (one class) never wins. */
+    .speaker-stats-dialog .speaker-stats-card {
+        padding-bottom: 0;
+    }
+    .speaker-stats-body {
+        gap: 2rem;
+    }
+    /* A heading and what it is about, close together: the sections are what
+       is set apart. */
+    .speaker-stats-section {
+        gap: 0.5rem;
+        min-width: 0;
+    }
+    /* The table brings a top margin of its own (the other tables' charts
+       want it) and its header cells a top padding: under a heading that
+       made it a third further from the heading's text than the bars and the
+       notes are. The heading and what it is about sit as close here as in
+       the other two sections; the header's text is bottom-aligned, so the
+       padding above it is only space. */
+    .speaker-stats-body .chart-data table {
+        margin-top: 0;
+    }
+    .speaker-stats-body .chart-data thead th {
+        padding-top: 0;
+    }
+    .speaker-stats-heading {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+        text-wrap: balance;
+    }
+    /* The heading already sits close to its table: the table's own space
+       above it is for a table under a disclosure. */
+    .speaker-stats-section .chart-data {
+        margin-top: 0;
+    }
+    /* A summary sentence is short, and where it must break (a narrow phone,
+       a larger text size) not with one word or a percentage on a line of
+       its own. */
+    .speaker-stats-sentence {
+        font-size: 1rem;
+        color: var(--color-text-primary);
+        text-wrap: pretty;
+    }
+    /* Reading text is kept to a line a reader can follow; the table is not. */
+    .speaker-stats-note {
+        font-size: 0.9375rem;
+        line-height: 1.4rem;
+        color: var(--color-text-secondary);
+        max-width: 68ch;
+    }
+    /* Three cards across where the body is wide enough for them, else one
+       above the other -- never two and one over (a lone card on the second
+       row looked unfinished). It is the width of the body that decides, not
+       the window's, so the dialog being narrower than 60rem is accounted
+       for; the length is in rem, so a larger text size gives way to one
+       column sooner. Three columns of 12.5rem and their gaps are 39rem. */
+    .speaker-stats-body {
+        container-type: inline-size;
+    }
+    .speaker-stats-body .stats-tiles {
+        /* The body is a column, and a column puts its children at the start
+           and no wider than they need: left to that the list is as wide as
+           its longest line and the columns have no room. */
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    @container (min-width: 39rem) {
+        .speaker-stats-body .stats-tiles {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    /* The table's headers may break between words (a number column is as
+       wide as its figures, not its header); a row's name and every figure
+       stay on one line, and the region scrolls (.chart-scroll). */
+    .speaker-stats-body .chart-scroll thead th {
+        white-space: normal;
+        min-width: 4.5rem;
+        vertical-align: bottom;
+    }
+    /* Always in view, so focus can go to Close on opening without the card
+       scrolling to its end and hiding the top of what it says. */
+    .speaker-stats-footer {
+        position: sticky;
+        bottom: 0;
+        padding-top: 0.5rem;
+        /* The card's bottom padding, moved here (see the card): the space
+           under Close is the footer's own and opaque, not a gap. */
+        padding-bottom: 1rem;
+        /* The card's own colour, not a token: in the dark theme the card is
+           the alternate surface and a token for the page's surface drew a
+           darker band behind Close. It must be opaque, for what scrolls
+           under it. */
+        background: inherit;
+    }
+
     /* The summary as cards, as the files are on /home on a phone (the
        jobs-card look): side by side as far as they fit, else one above
        the other. */
@@ -2247,6 +2485,12 @@ theme_styles = """
         margin-top: 0.25rem;
         color: var(--color-text-secondary);
     }
+    /* The count and what the online ones are doing, one sentence in two
+       elements (only the first is a live region). */
+    .health-count-part {
+        display: inline;
+        white-space: pre-wrap;
+    }
     .health-controls {
         display: flex;
         flex-wrap: wrap;
@@ -2383,6 +2627,50 @@ theme_styles = """
             border-color: CanvasText;
         }
     }
+    /* The state pills in a row: what the GPUs are doing, then whether the
+       worker is up. Working a filled dot (amber) and Idle a ring (blue), so
+       they differ without the colour; the words are beside them. */
+    .health-states {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+    }
+    .health-state.is-working {
+        background: color-mix(in srgb, #b45309 12%, transparent);
+        color: #92400e;
+    }
+    .health-state.is-working .health-dot {
+        background: #b45309;
+    }
+    .health-state.is-idle {
+        background: color-mix(in srgb, #1d4ed8 12%, transparent);
+        color: #1e40af;
+    }
+    .health-state.is-idle .health-dot {
+        border: 2px solid #1d4ed8;
+    }
+    .body--dark .health-state.is-working {
+        color: #fcd34d;
+    }
+    .body--dark .health-state.is-working .health-dot {
+        background: #fbbf24;
+    }
+    .body--dark .health-state.is-idle {
+        color: #93c5fd;
+    }
+    .body--dark .health-state.is-idle .health-dot {
+        border-color: #60a5fa;
+    }
+    @media (forced-colors: active) {
+        .health-state.is-working .health-dot {
+            background: CanvasText;
+            forced-color-adjust: none;
+        }
+        .health-state.is-idle .health-dot {
+            border-color: CanvasText;
+        }
+    }
     .health-last {
         margin-top: -0.375rem;
         min-height: 1.5em;
@@ -2450,16 +2738,29 @@ theme_styles = """
         padding: 0;
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.5rem;
+        /* No gap between rows: the tiles' own rows are in it (below), and
+           the space between one row of tiles and the next is the tiles'
+           margin, which the list's margin takes back at the foot. */
+        column-gap: 0.5rem;
+        row-gap: 0;
+        margin-bottom: -0.5rem;
     }
     @container (max-width: 24rem) {
         .health-figures {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
+    /* Each tile takes three rows of the list's grid (label, figure, trend
+       line) and shares them with the tiles beside it: a label that wraps
+       to two lines ("GPU memory" in a narrow card) makes the row's label
+       row taller for every tile, so the figures and the trend lines stay
+       level. */
     .health-figures li {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+        margin-bottom: 0.5rem;
         min-width: 0;
         padding: 0.375rem 0.5rem;
         border: 1px solid color-mix(in srgb, var(--color-border-subtle) 45%, transparent);
@@ -2469,7 +2770,8 @@ theme_styles = """
         font-size: 0.75rem;
         font-weight: 600;
         color: var(--color-text-secondary);
-        overflow-wrap: anywhere;
+        /* Between the words: "GPU memory" on two lines, never "memo-ry". */
+        overflow-wrap: break-word;
     }
     .health-figure-value {
         font-size: 1.25rem;
@@ -2984,6 +3286,48 @@ theme_styles = """
        own smaller, denser scale. */
     .transcript-subtitle-mode .transcript-body {
         row-gap: 1.25rem;
+    }
+
+    /* A pause between two paragraphs (#202): a short line of its own in the
+       text column, in the same form as anywhere else a pause is written. Not
+       text -- calculated, drawn, never saved -- so it cannot be selected,
+       copied or typed into, and the caret steps over it. The secondary text
+       colour rather than the muted one: it is information, so it has to
+       meet 4.5:1 (1.4.3), and no colour of its own, which would compete with
+       the review, edit, comment and validation marks already on the page.
+       The row gap above and below is the room it needs; the pull-up keeps it
+       from reading as a paragraph of its own. */
+    .transcript-pause {
+        grid-column: 2;
+        margin: -0.35rem 0;
+        padding-left: 1rem;
+        color: var(--color-text-secondary);
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        user-select: none;
+        cursor: default;
+    }
+
+    /* A pause between two words of one paragraph (#202), drawn after the word
+       before it. Generated content, never a node: textContent, the caret's
+       offsets and what is copied or saved are all of the text only, so the
+       marker can never become part of a transcript. The second declaration
+       gives a screen reader the spoken form in place of the brackets; a browser
+       without alternative text for generated content keeps the first. */
+    .transcript-text span[data-pause-after]::after {
+        content: attr(data-pause-after);
+        content: attr(data-pause-after) / attr(data-pause-spoken);
+        /* inline-block, so a word's underline (review, edit) does not run on
+           under the marker. */
+        display: inline-block;
+        margin-left: 0.3em;
+        color: var(--color-text-secondary);
+        font-size: 0.85em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        user-select: none;
+        pointer-events: none;
     }
 
     .transcript-gutter {
@@ -3512,8 +3856,7 @@ theme_styles = """
            with -- the two are read together and stay the same size. */
         font-size: 0.8625rem;
         line-height: 1;
-        color: var(--color-text-muted);
-        opacity: 0.7;
+        color: var(--color-text-faint);
         /* Renumbering runs through this column as captions are split and
            merged, so the figures keep one width rather than shifting the
            margin as they change. */
@@ -3847,6 +4190,12 @@ theme_styles = """
 
        Fixed rather than moved in the DOM: the strip keeps its component, its
        listeners and its state, and only its box changes. */
+    /* The ring for a strip that took focus from Ctrl+Shift+L where the browser
+       draws none (speech_timeline.js, showKeyRing): the page's own ring. */
+    .speech-timeline[data-key-focus] {
+        outline: var(--focus-ring-width, 3px) solid var(--color-brand-primary);
+        outline-offset: 2px;
+    }
     .speech-timeline-docked {
         position: fixed;
         /* left is set by the component, from where the menu rail ends: the
@@ -4562,6 +4911,15 @@ theme_styles = """
     .editor-settings-count {
         min-height: 1.25rem;
         line-height: 1.25rem;
+    }
+    /* A note under a group's rows: it takes the width the rows give the menu
+       and wraps in it. Without this its one long line was the widest thing in
+       the menu, which came out far wider than the rows it explains, with the
+       choices a long way from their labels. (Zero width, filled up to the
+       menu's by min-width, so it adds nothing to what the menu is sized by.) */
+    .editor-settings .editor-settings-note {
+        width: 0;
+        min-width: 100%;
     }
     /* What a group is called: small and quiet, over the rows it names. */
     .editor-settings-title {
