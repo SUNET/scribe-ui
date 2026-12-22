@@ -29,6 +29,7 @@ from pages.user import create as create_user_page
 from pages.view import create as create_view
 from utils.styles import default_styles
 from utils.common import render_cookie_notice_row
+from utils.dialog_focus import head_html as dialog_focus_head
 from utils.settings import get_settings
 from utils.token import (
     exchange_login_code,
@@ -78,6 +79,8 @@ async def index(request: Request) -> None:
     # client connects, so they are in the page itself: a script added later,
     # over the socket, is never run.
     ui.add_head_html(passphrase_head())
+    # Tab stays inside an open dialog (F-99); this page has its own.
+    ui.add_head_html(dialog_focus_head())
 
     # No min-height/padding here on purpose: once the notice is
     # acknowledged, render_cookie_notice_row renders nothing and this

@@ -40,6 +40,7 @@ from utils.helpers import (
     sanitize_filename,
 )
 from utils.speaker_stats import job_media_seconds
+from utils.dialog_focus import head_html as dialog_focus_head
 from utils.styles import (
     default_styles,
     menu_active_style,
@@ -654,6 +655,8 @@ async def page_init(
 
     # Apply dark mode preference
     ui.add_head_html(default_styles)
+    # Tab stays inside an open dialog, on every page (F-99).
+    ui.add_head_html(dialog_focus_head())
     dark_pref = app.storage.user.get("dark_mode", None)
     dark_mode_el = ui.dark_mode(dark_pref)
     _remember_dark_mode(dark_mode_el)
