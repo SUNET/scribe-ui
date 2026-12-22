@@ -49,6 +49,11 @@ theme_styles = """
 
         --color-brand-primary: #082954;
         --color-brand-accent: #d3ecbe;
+        /* A tooltip: Quasar's own #757575 with #fafafa text measures 4.41:1,
+           short of the 4.5:1 that 1.4.3 asks. #616161 gives 5.93:1 and is
+           the same grey, a little deeper. */
+        --color-tooltip-fill: #616161;
+        --color-tooltip-text: #fafafa;
 
         /* Near black rather than pure black: long stretches of transcription
            are read here, and #000 on white glares at that length. */
@@ -220,6 +225,18 @@ theme_styles = """
 
         --color-brand-primary: #5b9bd5;
         --color-brand-accent: #3d7a2e;
+        /* The label on --color-brand-accent. Light mode needs no token: the
+           accent is pale there and the ordinary text colour reads on it.
+           In dark mode the accent is a mid green, and the ordinary text
+           colour (#e6e8eb) measures 4.25:1 on it where white measures
+           5.22:1. */
+        --color-on-accent: #ffffff;
+        /* A tooltip is the other way round from the page in dark mode, as
+           the chart hover labels already are: pale with dark text, 14.47:1,
+           and it stands clear of the black page, which a grey one does not
+           (#616161 on #000000 is 3.39:1). */
+        --color-tooltip-fill: #e6e8eb;
+        --color-tooltip-text: #16181d;
 
         /* Off white, and three genuinely different weights of it: muted was
            #e0e0e0, all but indistinguishable from primary, so the character
@@ -396,6 +413,7 @@ theme_styles = """
             --color-stats-heading: #000000;
             --color-stats-text: #1f2937;
             --color-btn-delete-text: #721c24;
+            --color-tooltip-fill: #424242;
             --focus-ring-width: 4px;
         }
         .body--dark {
@@ -721,32 +739,64 @@ theme_styles = """
     .body--dark .q-btn--flat .q-btn__content {
         color: var(--color-text-primary) !important;
     }
-    /* .default-style's green background (var(--color-brand-accent),
-       #3d7a2e in dark mode) is set unconditionally further down, in both
-       themes, and the flat-button override above sets every flat button's
-       text to var(--color-text-primary) regardless of what it sits on.
-       #e6e8eb on #3d7a2e measures 4.25:1, short of the 4.5:1 that 1.4.11
-       Non-text Contrast (AA) requires for a control's own label; plain
-       white clears it at 5.22:1. */
-    .body--dark .q-btn.default-style {
-        color: #ffffff !important;
-    }
-    /* .block, not just .q-btn__content: on /home this button sits inside
-       the files table's own toolbar slot, which is a descendant of
-       .q-table (class table-style), and .table-style span further down
-       this file sets every span in the table -- .block, the innermost
-       span a QBtn actually paints its label text in, included -- to
+    /* Everything painted with the green accent (var(--color-brand-accent),
+       #3d7a2e in dark mode) carries its label in var(--color-on-accent),
+       white. .default-style, .q-chip and .recorder-primary all set their
+       label to var(--color-text-primary) (and so does the flat-button
+       override above), and #e6e8eb on #3d7a2e measures 4.25:1, short of the
+       4.5:1 that 1.4.3 asks for text; white clears it at 5.22:1.
+       .block, not just .q-btn__content: on /home a .default-style button
+       sits inside the files table's own toolbar slot, which is a descendant
+       of .q-table (class table-style), and .table-style span further down
+       this file sets every span in the table -- .block, the innermost span
+       a QBtn paints its label text in, included -- to
        var(--color-text-primary) with its own !important. Both rules are
        unlayered and !important, so between them specificity decides;
        .block needs naming here explicitly; .q-btn__content alone does not
        reach it, since color set on a parent is overridden, not inherited
-       away, by a rule that names the child directly. Measured: without
-       this line the button's own color read back as white while the text
-       node inside it still measured 4.25:1. */
+       away, by a rule that names the child directly. */
+    .body--dark .q-btn.default-style,
     .body--dark .q-btn.default-style .q-icon,
     .body--dark .q-btn.default-style .q-btn__content,
-    .body--dark .q-btn.default-style .block {
-        color: #ffffff !important;
+    .body--dark .q-btn.default-style .block,
+    .body--dark .q-chip,
+    .body--dark .q-chip .q-chip__content,
+    .body--dark .q-chip .q-icon,
+    .body--dark .recorder-primary,
+    .body--dark .recorder-primary .q-icon,
+    .body--dark .recorder-primary .q-btn__content,
+    .body--dark .recorder-primary .block {
+        color: var(--color-on-accent) !important;
+    }
+    /* The same again inside a dialog, and after the dialog rule near the top
+       of the dark rules, which sets the colour of every descendant of
+       .q-dialog .q-card with !important at five classes. A rule needs at
+       least five classes and to come later to win; these have five or more
+       and the later position, the chip and the recorder button by naming
+       their class twice (tests/test_accent_label_contrast.py counts both).
+       Without them a .default-style button in a dialog (the Create, Save
+       and Add buttons of the administration dialogs and of Export) read
+       back #e6e8eb, 4.25:1, while the same button outside a dialog read
+       white. */
+    .body--dark .q-dialog .q-card .q-btn.default-style,
+    .body--dark .q-dialog .q-card .q-btn.default-style .q-icon,
+    .body--dark .q-dialog .q-card .q-btn.default-style .q-btn__content,
+    .body--dark .q-dialog .q-card .q-btn.default-style .block,
+    .body--dark .q-dialog .q-card .q-chip.q-chip,
+    .body--dark .q-dialog .q-card .q-chip .q-chip__content,
+    .body--dark .q-dialog .q-card .q-chip .q-icon,
+    .body--dark .q-dialog .q-card .recorder-primary.recorder-primary,
+    .body--dark .q-dialog .q-card .recorder-primary .q-icon,
+    .body--dark .q-dialog .q-card .recorder-primary .q-btn__content,
+    .body--dark .q-dialog .q-card .recorder-primary .block {
+        color: var(--color-on-accent) !important;
+    }
+    /* A tooltip is normally moved out of the card, but one that stays inside
+       a dialog card would take the dialog rule's pale text colour and, in
+       dark mode, vanish against its own pale background (1:1). */
+    .body--dark .q-dialog .q-card .q-tooltip.q-tooltip--style,
+    .body--dark .q-dialog .q-card .q-tooltip.q-tooltip--style * {
+        color: var(--color-tooltip-text) !important;
     }
 
     /* ── Toasts (ui.notify) ── */
@@ -1105,6 +1155,14 @@ theme_styles = """
        wide given 72px), the last word broke onto a line of its own, in a
        tip that fitted on one; which tips broke depended on how the browser
        measured the font. Ours still keeps a tip inside the window. */
+    /* Colours from the tooltip tokens. Quasar's own are #fafafa on #757575
+       (4.41:1). Two classes, so this wins whichever stylesheet comes first;
+       a tooltip is moved to the end of <body> (or of its dialog), outside
+       .q-card, so the dialog rule above does not reach it. */
+    .q-tooltip.q-tooltip--style {
+        background: var(--color-tooltip-fill);
+        color: var(--color-tooltip-text);
+    }
     .q-tooltip {
         font-size: 14px;
         width: max-content;
